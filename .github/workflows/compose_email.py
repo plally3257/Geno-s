@@ -116,7 +116,15 @@ def espn_fetch_jsons(league_id, season, week):
     # 3) Boxscore (mMatchup) for lineups/players (best-effort; may not exist in all leagues)
     for host in hosts:
         print(f"[INFO] Fetching boxscore via mMatchup: {host}")
-        r = _try_fetch(s, host, {"view": "mMatchup", "scoringPeriodId": str(week)}, cookies)
+        r = _try_fetch(
+            s,
+            host,
+            {
+                "view": ["mMatchupScore", "mScoreboard"] if int(week) == 12 else "mMatchup",
+                "scoringPeriodId": str(week),
+            },
+            cookies,
+        )
         if r.status_code == 200 and r.headers.get("Content-Type", "").lower().startswith("application/json"):
             out["boxscore"] = r.json()
             break
