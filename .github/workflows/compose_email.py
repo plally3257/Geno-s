@@ -614,7 +614,7 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
                 return total
         return 0.0
 
-def _extract_proj(e, ppe, player, wk_key):
+    def _extract_proj(e, ppe, player, wk_key):
         for record in (player, ppe):
             for stat in record.get("stats") or []:
                 if (
@@ -646,7 +646,7 @@ def _extract_proj(e, ppe, player, wk_key):
                 return float(value)
         return None
 
-def parse_entries(e_list):
+    def parse_entries(e_list):
         out = []
         wk_key = str(wk)
         for e in (e_list or []):
@@ -671,7 +671,7 @@ def parse_entries(e_list):
                 continue
         return out
 
-def _safe_entries(side):
+    def _safe_entries(side):
         if not isinstance(side, dict):
             return []
         current = side.get("rosterForCurrentScoringPeriod") or {}
@@ -685,8 +685,8 @@ def _safe_entries(side):
         away = m.get("away") or {}
         hid, aid = home.get("teamId"), away.get("teamId")
 
-        h_entries = parse_entries(_safe_entries_local(home))
-        a_entries = parse_entries(_safe_entries_local(away))
+        h_entries = parse_entries(_safe_entries(home))
+        a_entries = parse_entries(_safe_entries(away))
 
         EXCLUDE = {LINEUP_SLOT_BENCH, LINEUP_SLOT_IR}
         h_starters = [x for x in h_entries if x.get("slotId") not in EXCLUDE]
