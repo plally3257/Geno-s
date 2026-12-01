@@ -671,7 +671,7 @@ def parse_entries(e_list):
                 continue
         return out
 
-    def _safe_entries(side):
+def _safe_entries(side):
         if not isinstance(side, dict):
             return []
         current = side.get("rosterForCurrentScoringPeriod") or {}
