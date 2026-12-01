@@ -646,7 +646,7 @@ def _extract_proj(e, ppe, player, wk_key):
                 return float(value)
         return None
 
-    def parse_entries(e_list):
+def parse_entries(e_list):
         out = []
         wk_key = str(wk)
         for e in (e_list or []):
