@@ -614,7 +614,7 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
                 return total
         return 0.0
 
-    def _extract_proj(e, ppe, player, wk_key):
+def _extract_proj(e, ppe, player, wk_key):
         for record in (player, ppe):
             for stat in record.get("stats") or []:
                 if (
@@ -646,7 +646,7 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
                 return float(value)
         return None
 
-    def parse_entries(e_list):
+def parse_entries(e_list):
         out = []
         wk_key = str(wk)
         for e in (e_list or []):
