@@ -882,7 +882,17 @@ def compute_week_challenge(week: int, matchups, standings, week_rows):
             return None
 
         title = "Closest to projected total"
-        if any(row["proj"] is None for row in week_rows):
+        incomplete = [row for row in week_rows if row["proj"] is None]
+        if incomplete:
+            for row in incomplete:
+                missing = [
+                    p["name"] for p in row["starters"] if p["proj"] is None
+                ]
+                detail = ", ".join(missing) or "no starters returned"
+                print(
+                    f"[WARN] Week {week} projections missing for {row['team']}: {detail}",
+                    file=sys.stderr,
+                )
             return (title, "Projections unavailable", "Incomplete starting-lineup data")
 
         def projection_gap(row):
