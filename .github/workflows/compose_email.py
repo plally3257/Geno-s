@@ -614,23 +614,36 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
                 return total
         return 0.0
 
-    def _extract_proj(e, ppe, wk_key):
-        ratings = e.get("ratings")
-        if isinstance(ratings, dict):
-            rW = ratings.get(wk_key) or ratings.get("0") or {}
-            for k in ("totalProjection", "totalProjectedPoints", "totalProjectPoints", "totalProjectionPoints"):
-                if isinstance(rW.get(k), (int, float)):
-                    return float(rW[k])
-        pr = ppe.get("ratings") if isinstance(ppe, dict) else None
-        if isinstance(pr, dict):
-            rW = pr.get(wk_key) or pr.get("0") or {}
-            for k in ("totalProjection", "totalProjectedPoints", "totalProjectPoints", "totalProjectionPoints"):
-                if isinstance(rW.get(k), (int, float)):
-                    return float(rW[k])
-        for k in ("projectedPoints", "projectedTotal", "pointsProjected"):
-            v = e.get(k)
-            if isinstance(v, (int, float)):
-                return float(v)
+ def _extract_proj(e, ppe, player, wk_key):
+        for record in (player, ppe):
+            for stat in record.get("stats") or []:
+                if (
+                    str(stat.get("scoringPeriodId")) != wk_key
+                    or str(stat.get("statSourceId")) != "1"
+                ):
+                    continue
+                for key in ("appliedTotal", "appliedStatTotal"):
+                    value = stat.get(key)
+                    if isinstance(value, (int, float)):
+                        return float(value)
+
+        for record in (e, ppe):
+            ratings = record.get("ratings") or {}
+            weekly_ratings = ratings.get(wk_key) or {}
+            for key in (
+                "totalProjection",
+                "totalProjectedPoints",
+                "totalProjectPoints",
+                "totalProjectionPoints",
+            ):
+                value = weekly_ratings.get(key)
+                if isinstance(value, (int, float)):
+                    return float(value)
+
+        for key in ("projectedPoints", "projectedTotal", "pointsProjected"):
+            value = e.get(key)
+            if isinstance(value, (int, float)):
+                return float(value)
         return None
 
     def parse_entries(e_list):
@@ -645,7 +658,7 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
                 slotId = e.get("lineupSlotId")
 
                 pts = _extract_points(e, ppe, player, wk)
-                proj = _extract_proj(e, ppe, wk_key)
+                proj = _extract_proj(e, ppe, player, wk_key)
 
                 out.append({
                     "name": full,
@@ -658,11 +671,12 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
                 continue
         return out
 
-    def _safe_entries_local(side):
+    def _safe_entries(side):
         if not isinstance(side, dict):
             return []
-        r = side.get("rosterForCurrentScoringPeriod") or side.get("rosterForMatchupPeriod")
-        return (r or {}).get("entries") or []
+        current = side.get("rosterForCurrentScoringPeriod") or {}
+        matchup = side.get("rosterForMatchupPeriod") or {}
+        return current.get("entries") or matchup.get("entries") or []
 
     for m in (boxscore.get("schedule") or []):
         if m.get("matchupPeriodId") != wk:
@@ -686,8 +700,9 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
         winner = "home" if hpts > apts else ("away" if apts > hpts else "tie")
 
         def sum_proj(starters):
-            projs = [p["proj"] for p in starters if isinstance(p.get("proj"), (int, float))]
-            return round(sum(projs), 2) if projs else None
+            if not starters or any(p["proj"] is None for p in starters):
+                return None
+            return round(sum(p["proj"] for p in starters), 2)
 
         rows.append({
             "team": team_map.get(hid, f"Team {hid}"),
@@ -863,27 +878,23 @@ def compute_week_challenge(week: int, matchups, standings, week_rows):
         return ("Highest combined starting RB points (FLEX incl.)", best_team, f"{round(best_sum, 2)} pts")
 
     def team_closest_to_projected_total():
-        if not week_rows:
+        if not week_rows or len(week_rows) != 2 * len(matchups):
             return None
-        best = None
-        for r in week_rows:
-            proj_sum = 0.0
-            have_proj = False
-            for p in (r.get("starters") or []):
-                pr = None
-                for k in ("projectedPoints", "projectedTotal", "proj", "pointsProjected"):
-                    pr = pr or p.get(k)
-                if isinstance(pr, (int, float)):
-                    proj_sum += float(pr)
-                    have_proj = True
-            if not have_proj:
-                continue
-            diff = abs(r["pts"] - proj_sum)
-            if best is None or diff < best["diff"]:
-                best = {"team": r["team"], "proj": round(proj_sum, 2), "actual": r["pts"], "diff": round(diff, 2)}
-        if not best:
-            return None
-        return ("Closest to projected total", best["team"], f"diff {best['diff']} (proj {best['proj']} vs {best['actual']})")
+
+        title = "Closest to projected total"
+        if any(row["proj"] is None for row in week_rows):
+            return (title, "Projections unavailable", "Incomplete starting-lineup data")
+
+        def projection_gap(row):
+            return abs(round(row["pts"] * 100) - round(row["proj"] * 100))
+
+        best = min(week_rows, key=projection_gap)
+        return (
+            title,
+            best["team"],
+            f"diff {projection_gap(best) / 100:.2f} "
+            f"(proj {best['proj']:.2f} vs {best['pts']:.2f})",
+        )
 
     def most_points_against_cumulative():
         if not standings:
