@@ -1,4 +1,4 @@
-import os, requests, datetime, sys, time, numpy as np
+import os, requests, datetime, sys, time
 from jinja2 import Template
 
 # =========================
@@ -36,10 +36,10 @@ POS_QB = 0
 POS_WR = 4  # ESPN Wide Receiver position id
 POS_RB = 2
 POS_DST = 16
-POS_K = 17   # Kicker
-POS_TE = 6   # Tight End
+POS_K = 17  # <-- used by Weekly Challenge rotation
+POS_TE = 6              # Tight End position id
 LINEUP_SLOT_FLEX = 23   # ESPN RB/WR/TE FLEX lineup slot id
-LINEUP_SLOT_IR = 21     # Injured reserve; not a starter
+LINEUP_SLOT_IR = 21  # injured reserve; not a starter
 
 LOGO_URL = (
     os.environ.get("HEADER_IMG_URL")  # preferred (matches workflow)
@@ -92,7 +92,7 @@ def espn_fetch_jsons(league_id, season, week):
         print(f"[INFO] Trying scoreboard host: {host}")
         for i in range(3):
             r = _try_fetch(s, host, {"view": "mMatchupScore", "scoringPeriodId": str(week)}, cookies)
-            if r.status_code == 200 and r.headers.get("Content-Type", "").lower().startswith("application/json"):
+            if r.status_code == 200 and r.headers.get("Content-Type","").lower().startswith("application/json"):
                 out["scoreboard"] = r.json()
                 break
             time.sleep(1 + i)
@@ -107,7 +107,7 @@ def espn_fetch_jsons(league_id, season, week):
         for host in hosts:
             print(f"[INFO] Fetching teams via mTeam: {host}")
             r = _try_fetch(s, host, {"view": "mTeam"}, cookies)
-            if r.status_code == 200 and r.headers.get("Content-Type", "").lower().startswith("application/json"):
+            if r.status_code == 200 and r.headers.get("Content-Type","").lower().startswith("application/json"):
                 out["teams"] = r.json().get("teams", [])
                 break
     else:
@@ -117,7 +117,7 @@ def espn_fetch_jsons(league_id, season, week):
     for host in hosts:
         print(f"[INFO] Fetching boxscore via mMatchup: {host}")
         r = _try_fetch(s, host, {"view": "mMatchup", "scoringPeriodId": str(week)}, cookies)
-        if r.status_code == 200 and r.headers.get("Content-Type", "").lower().startswith("application/json"):
+        if r.status_code == 200 and r.headers.get("Content-Type","").lower().startswith("application/json"):
             out["boxscore"] = r.json()
             break
 
@@ -141,25 +141,13 @@ def _team_display_name(t: dict) -> str:
         return abbr
     return f"Team {tid}" if tid is not None else "Team"
 
-def build_team_logo_map(teams: list[dict]) -> dict:
-    """
-    Map display-name -> logo URL from ESPN team objects.
-    """
-    logo_map = {}
-    for t in teams or []:
-        name = _team_display_name(t)
-        logo = t.get("logo") or t.get("logoUrl") or t.get("logo_url")
-        if name and logo:
-            logo_map[name] = logo
-    return logo_map
-
 def summarize_matchups(scoreboard, teams, week):
     team_map = {t.get("id"): _team_display_name(t) for t in (teams or []) if t.get("id") is not None}
     print(f"[INFO] Built team name map for {len(team_map)} teams")
 
     matchups = []
     for m in (scoreboard.get("schedule") or []):
-        if m.get("matchupPeriodId") != int(week):
+        if m.get("matchupPeriodId") != int(week): 
             continue
         if "away" not in m or "home" not in m:
             continue
@@ -207,344 +195,45 @@ def extract_standings(teams):
 
     def get_points_for(t: dict) -> float:
         pf = t.get("points")
-        if isinstance(pf, (int, float)):
-            return float(pf)
+        if isinstance(pf, (int, float)): return float(pf)
         if isinstance(pf, dict):
             val = pf.get("scored")
-            if isinstance(val, (int, float)):
-                return float(val)
+            if isinstance(val, (int, float)): return float(val)
         vbs = t.get("valuesByStat") or {}
         stat0 = vbs.get("0")
-        if isinstance(stat0, (int, float)):
-            return float(stat0)
+        if isinstance(stat0, (int, float)): return float(stat0)
         return 0.0
-
-    logo_overrides = {
-        "unemployed clowns": (
-            "https://raw.githubusercontent.com/"
-            "plally3257/Geno-s/main/assets/unemployed-clowns.png"
-        ),
-        "make america's team great again": (
-            "https://raw.githubusercontent.com/"
-            "plally3257/Geno-s/main/assets/"
-            "Make%20America%27s%20Team%20Great%20Again.png"
-        ),
-    }
-
-    championship_markers = {
-        "make america's team great again": "🏆",
-        "highland fc": "🏆",
-        "horsey knights": "🏆🏆",
-        "jobu's rum runners": "🏆🏆*",
-        "time for number seven": "🏆",
-        "steve's super team": "🏆",
-        "sir corgs a lot": "🏆",
-    }
 
     rows = []
     for t in (teams or []):
         name = _team_display_name(t)
         wins, losses, ties, pa = get_record_fields(t)
         pf = round(get_points_for(t), 2)
-        rows.append({
-            "name": name,
-            "championship_marker": championship_markers.get(
-                " ".join(name.split()).casefold(),
-            ),
-            "logo": logo_overrides.get(
-                name.strip().casefold(),
-                t.get("logo"),
-            ),
-            "wins": wins,
-            "losses": losses,
-            "ties": ties,
-            "points_for": pf,
-            "points_against": round(pa, 2),
-        })
+        rows.append({"name": name, "wins": wins, "losses": losses, "ties": ties, "points_for": pf, "points_against": round(pa, 2)})
     rows.sort(key=lambda r: (r["wins"], r["points_for"]), reverse=True)
-    return rows
-
-def build_real_playoff_bracket(season: int, teams: list[dict], current_week: int | None = None) -> list[dict]:
-    """
-    Pulls the *actual* ESPN playoff schedule (winners & consolation brackets)
-    using the mMatchup view, and returns rows for the email template.
-
-    IMPORTANT: If current_week is provided, we prefer to show the *next* playoff
-    matchup week (matchupPeriodId == current_week+1), falling back to the earliest
-    playoff week >= current_week+1. This prevents showing already-played Round 1.
-    """
-    cookies = {"espn_s2": ESPN_S2, "SWID": SWID}
-    s = requests.Session()
-    s.headers.update(HEADERS)
-
-    base = f"https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/{season}/segments/0/leagues/{LEAGUE_ID}"
-    r = _try_fetch(s, base, {"view": "mMatchup"}, cookies)
-    if r.status_code != 200:
-        return []
-
-    data = r.json() or {}
-    schedule = data.get("schedule") or []
-    if not schedule:
-        return []
-
-    team_map = {t.get("id"): _team_display_name(t) for t in (teams or []) if t.get("id") is not None}
-    logo_map = build_team_logo_map(teams)
-
-    playoff_games = []
-    for m in schedule:
-        tier = m.get("playoffTierType")
-        if not tier or str(tier).upper() == "NONE":
-            continue
-
-        home = m.get("home") or {}
-        away = m.get("away") or {}
-        hid = home.get("teamId")
-        aid = away.get("teamId")
-        if hid is None or aid is None:
-            continue
-
-        round_id = m.get("playoffMatchupPeriodId") or m.get("matchupPeriodId")
-        if round_id is None:
-            continue
-
-        mpid = m.get("matchupPeriodId")
-        mpid = int(mpid) if isinstance(mpid, (int, float)) else None
-
-        home_pts = float(home.get("totalPoints", 0) or 0)
-        away_pts = float(away.get("totalPoints", 0) or 0)
-        winner_flag = (m.get("winner") or "").upper()
-
-        if winner_flag in ("HOME", "AWAY") and home_pts != away_pts:
-            status = "Final"
-            result_tag = "FINAL"
-        elif home_pts == 0 and away_pts == 0:
-            status = "Not started"
-            result_tag = "UPCOMING"
-        else:
-            status = "In progress"
-            result_tag = "LIVE"
-
-        team1_name = team_map.get(hid, f"Team {hid}")
-        team2_name = team_map.get(aid, f"Team {aid}")
-
-        playoff_games.append({
-            "round_id": int(round_id),
-            "matchup_period_id": mpid,
-            "tier_raw": str(tier),
-            "team1": team1_name,
-            "team2": team2_name,
-            "team1_logo": logo_map.get(team1_name),
-            "team2_logo": logo_map.get(team2_name),
-            "home_pts": home_pts,
-            "away_pts": away_pts,
-            "status": status,
-            "result_tag": result_tag,
-        })
-
-    if not playoff_games:
-        return []
-
-    # ✅ NEW: pick the next playoff matchup week relative to the recap email week
-    if current_week is not None:
-        next_week = int(current_week) + 1
-        with_mpid = [g for g in playoff_games if isinstance(g.get("matchup_period_id"), int)]
-
-        exact = [g for g in with_mpid if g["matchup_period_id"] == next_week]
-        if exact:
-            playoff_games = exact
-        else:
-            future = [g for g in with_mpid if g["matchup_period_id"] >= next_week]
-            if future:
-                target = min(g["matchup_period_id"] for g in future)
-                playoff_games = [g for g in future if g["matchup_period_id"] == target]
-            else:
-                # fallback: last playoff week available
-                if with_mpid:
-                    target = max(g["matchup_period_id"] for g in with_mpid)
-                    playoff_games = [g for g in with_mpid if g["matchup_period_id"] == target]
-
-    # Map round IDs to nice labels
-    round_ids = sorted({g["round_id"] for g in playoff_games})
-    round_labels = {}
-    n_rounds = len(round_ids)
-    for idx, rid in enumerate(round_ids, start=1):
-        if n_rounds == 3:
-            names = {1: "Quarterfinals", 2: "Semifinals", 3: "Final"}
-        elif n_rounds == 2:
-            names = {1: "Semifinals", 2: "Final"}
-        else:
-            names = {1: "Playoffs"}
-        round_labels[rid] = names.get(idx, f"Round {idx}")
-
-    def tier_label(tier_raw: str) -> str:
-        t = tier_raw.upper()
-        if "WINNER" in t:
-            return "Championship (Winners Bracket)"
-        if "LOSER" in t or "CONS" in t:
-            return "Consolation"
-        return tier_raw
-
-    rows = []
-    for g in playoff_games:
-        score = ""
-        if g["home_pts"] or g["away_pts"]:
-            score = f"{g['team2']} {g['away_pts']:.1f} – {g['team1']} {g['home_pts']:.1f}"
-
-        label = tier_label(g["tier_raw"])
-        rows.append({
-            "round": round_labels.get(g["round_id"], f"Round {g['round_id']}"),
-            "tier": label,
-            "team1": g["team1"],
-            "team2": g["team2"],
-            "team1_logo": g["team1_logo"],
-            "team2_logo": g["team2_logo"],
-            "score": score,
-            "status": g["status"],
-            "result_tag": g["result_tag"],
-            "_tier_order": 0 if "Championship" in label else 1,
-            "_mpid": g.get("matchup_period_id") or 999,
-        })
-
-    rows.sort(key=lambda x: (x["_mpid"], x["_tier_order"], x["team1"]))
-    for r in rows:
-        r.pop("_tier_order", None)
-        r.pop("_mpid", None)
-    return rows
-
-def build_playoff_preview_from_standings(
-    standings: list[dict],
-    teams: list[dict] | None = None,
-    num_seeds: int = 6
-) -> list[dict]:
-    """
-    Projected 6-team winner's bracket from standings:
-
-      #1  BYE
-      #5  @ #4
-      #6  @ #3
-      #2  BYE
-
-    Returns rows shaped like build_real_playoff_bracket, plus:
-      team1_seed / team2_seed
-      team1_record / team2_record
-    """
-    if not standings or len(standings) < num_seeds:
-        return []
-
-    seeds = standings[:num_seeds]
-
-    def rec_str(row):
-        w = row.get("wins", 0)
-        l = row.get("losses", 0)
-        t = row.get("ties", 0)
-        if t:
-            return f"{w}-{l}-{t}"
-        return f"{w}-{l}"
-
-    name_to_logo = build_team_logo_map(teams or [])
-
-    def team_info(seed_idx: int):
-        row = seeds[seed_idx - 1]
-        name = row["name"]
-        return {
-            "name": name,
-            "seed": seed_idx,
-            "record": rec_str(row),
-            "logo": name_to_logo.get(name),
-        }
-
-    rows: list[dict] = []
-
-    t1 = team_info(1)
-    rows.append({
-        "round": "Round 1",
-        "tier": "Projected Winner's Bracket",
-        "team1": t1["name"],
-        "team2": None,
-        "team1_logo": t1["logo"],
-        "team2_logo": None,
-        "team1_seed": t1["seed"],
-        "team2_seed": None,
-        "team1_record": t1["record"],
-        "team2_record": None,
-        "score": "",
-        "status": "BYE",
-        "result_tag": "PROJ",
-    })
-
-    t4 = team_info(4)
-    t5 = team_info(5)
-    rows.append({
-        "round": "Round 1",
-        "tier": "Projected Winner's Bracket",
-        "team1": t5["name"],
-        "team2": t4["name"],
-        "team1_logo": t5["logo"],
-        "team2_logo": t4["logo"],
-        "team1_seed": t5["seed"],
-        "team2_seed": t4["seed"],
-        "team1_record": t5["record"],
-        "team2_record": t4["record"],
-        "score": "",
-        "status": "Projected matchup",
-        "result_tag": "PROJ",
-    })
-
-    t3 = team_info(3)
-    t6 = team_info(6)
-    rows.append({
-        "round": "Round 1",
-        "tier": "Projected Winner's Bracket",
-        "team1": t6["name"],
-        "team2": t3["name"],
-        "team1_logo": t6["logo"],
-        "team2_logo": t3["logo"],
-        "team1_seed": t6["seed"],
-        "team2_seed": t3["seed"],
-        "team1_record": t6["record"],
-        "team2_record": t3["record"],
-        "score": "",
-        "status": "Projected matchup",
-        "result_tag": "PROJ",
-    })
-
-    t2 = team_info(2)
-    rows.append({
-        "round": "Round 1",
-        "tier": "Projected Winner's Bracket",
-        "team1": t2["name"],
-        "team2": None,
-        "team1_logo": t2["logo"],
-        "team2_logo": None,
-        "team1_seed": t2["seed"],
-        "team2_seed": None,
-        "team1_record": t2["record"],
-        "team2_record": None,
-        "score": "",
-        "status": "BYE",
-        "result_tag": "PROJ",
-    })
-
     return rows
 
 def compute_waiver_order(teams: list[dict], standings: list[dict]) -> list[dict]:
     """
     Returns a list of {rank:int, name:str}. Tries to use ESPN's waiver priority
-    from team objects; if unavailable, falls back to inverse standings.
+    from team objects; if unavailable, falls back to inverse standings
+    (wins asc, points_for asc) as an approximation.
     """
     if not teams:
         return []
 
-    def team_name(t):
+    def team_name(t): 
         return _team_display_name(t)
 
     def get_priority(t):
+        # Try the common ESPN fields
         for k in ("waiverRank", "waiverPriority", "waiverOrder", "acquisitionOrder"):
             v = t.get(k)
             if isinstance(v, (int, float)):
                 return int(v)
         return None
 
+    # 1) If ESPN provides a waiver priority, use it (1 = highest)
     pri_rows = []
     for t in teams:
         pri = get_priority(t)
@@ -554,12 +243,15 @@ def compute_waiver_order(teams: list[dict], standings: list[dict]) -> list[dict]
         pri_rows.sort(key=lambda r: r["priority"])
         for i, r in enumerate(pri_rows, start=1):
             r["rank"] = i
+        # Normalize to only rank/name for the template
         return [{"rank": r["rank"], "name": r["name"]} for r in pri_rows]
 
+    # 2) Fallback: inverse of standings (lower wins, then lower PF first)
     if standings:
         inv = sorted(standings, key=lambda r: (r["wins"], r["points_for"]))
         return [{"rank": i, "name": r["name"]} for i, r in enumerate(inv, start=1)]
 
+    # 3) Last resort: alphabetical
     alpha = sorted([team_name(t) for t in teams])
     return [{"rank": i, "name": nm} for i, nm in enumerate(alpha, start=1)]
 
@@ -568,6 +260,10 @@ def compute_waiver_order(teams: list[dict], standings: list[dict]) -> list[dict]
 # ==========================
 
 def _safe_entries(side):
+    """
+    Returns list of roster entries for a side (home/away) in boxscore schedule.
+    ESPN often stores under side['rosterForCurrentScoringPeriod']['entries'].
+    """
     if not isinstance(side, dict):
         return []
     r = side.get("rosterForCurrentScoringPeriod") or side.get("rosterForMatchupPeriod")
@@ -575,6 +271,11 @@ def _safe_entries(side):
     return entries or []
 
 def build_week_stats_from_boxscore(boxscore, teams, week):
+    """
+    Produce per-team rows with player-level context for the week.
+    Each row: {team, pts, opp, opp_pts, won, abs_margin, starters:[...], bench:[...], proj: float|None}
+    Player item: {name, posId, slotId, points, proj}
+    """
     if not isinstance(boxscore, dict):
         return None
 
@@ -582,26 +283,30 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
     rows = []
     wk = int(week)
 
-    def _extract_points(e, ppe, player, wk_local):
+    def _extract_points(e, ppe, player, wk):
+        # 1) Entry-level totals
         for k in ("appliedStatTotal", "appliedTotal", "points", "totalPoints"):
             v = e.get(k)
             if isinstance(v, (int, float)):
                 return float(v)
+        # 2) PlayerPoolEntry-level totals
         if isinstance(ppe, dict):
             for k in ("appliedStatTotal", "appliedTotal", "points", "totalPoints"):
                 v = ppe.get(k)
                 if isinstance(v, (int, float)):
                     return float(v)
+        # 3) Player.stats for this scoring period (statSourceId 0 = actuals)
         stats = (player or {}).get("stats")
         if isinstance(stats, list):
             for st in stats:
                 try:
-                    if int(st.get("scoringPeriodId")) == wk_local and st.get("statSourceId") in (0,):
+                    if int(st.get("scoringPeriodId")) == wk and st.get("statSourceId") in (0,):
                         val = st.get("appliedTotal") or st.get("appliedStatTotal") or st.get("points")
                         if isinstance(val, (int, float)):
                             return float(val)
                 except Exception:
                     continue
+        # 4) Sum appliedStats as a last resort
         apps = e.get("appliedStats")
         if isinstance(apps, dict):
             total = 0.0
@@ -614,19 +319,31 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
                 return total
         return 0.0
 
-    def _extract_proj(e, ppe, wk_key):
+    def _extract_proj(e, ppe, player, wk_key):
+        for record in (player, ppe):
+            for stat in record.get("stats") or []:
+                if str(stat.get("scoringPeriodId")) != wk_key:
+                    continue
+                if str(stat.get("statSourceId")) != "1":
+                    continue
+                for key in ("appliedTotal", "appliedStatTotal"):
+                    value = stat.get(key)
+                    if isinstance(value, (int, float)):
+                        return float(value)
+        # Try entry.ratings[wk] and ppe.ratings[wk]
         ratings = e.get("ratings")
         if isinstance(ratings, dict):
-            rW = ratings.get(wk_key) or ratings.get("0") or {}
+            rW = ratings.get(wk_key) or {}
             for k in ("totalProjection", "totalProjectedPoints", "totalProjectPoints", "totalProjectionPoints"):
                 if isinstance(rW.get(k), (int, float)):
                     return float(rW[k])
         pr = ppe.get("ratings") if isinstance(ppe, dict) else None
         if isinstance(pr, dict):
-            rW = pr.get(wk_key) or pr.get("0") or {}
+            rW = pr.get(wk_key) or {}
             for k in ("totalProjection", "totalProjectedPoints", "totalProjectPoints", "totalProjectionPoints"):
                 if isinstance(rW.get(k), (int, float)):
                     return float(rW[k])
+        # Common direct fields
         for k in ("projectedPoints", "projectedTotal", "pointsProjected"):
             v = e.get(k)
             if isinstance(v, (int, float)):
@@ -645,7 +362,7 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
                 slotId = e.get("lineupSlotId")
 
                 pts = _extract_points(e, ppe, player, wk)
-                proj = _extract_proj(e, ppe, wk_key)
+                proj = _extract_proj(e, ppe, player, wk_key)
 
                 out.append({
                     "name": full,
@@ -658,11 +375,12 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
                 continue
         return out
 
-    def _safe_entries_local(side):
+    def _safe_entries(side):
         if not isinstance(side, dict):
             return []
-        r = side.get("rosterForCurrentScoringPeriod") or side.get("rosterForMatchupPeriod")
-        return (r or {}).get("entries") or []
+        current = side.get("rosterForCurrentScoringPeriod") or {}
+        matchup = side.get("rosterForMatchupPeriod") or {}
+        return current.get("entries") or matchup.get("entries") or []
 
     for m in (boxscore.get("schedule") or []):
         if m.get("matchupPeriodId") != wk:
@@ -671,14 +389,15 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
         away = m.get("away") or {}
         hid, aid = home.get("teamId"), away.get("teamId")
 
-        h_entries = parse_entries(_safe_entries_local(home))
-        a_entries = parse_entries(_safe_entries_local(away))
+        h_entries = parse_entries(_safe_entries(home))
+        a_entries = parse_entries(_safe_entries(away))
 
+        # Starters = not Bench and not IR
         EXCLUDE = {LINEUP_SLOT_BENCH, LINEUP_SLOT_IR}
         h_starters = [x for x in h_entries if x.get("slotId") not in EXCLUDE]
-        h_bench = [x for x in h_entries if x.get("slotId") in EXCLUDE]
+        h_bench    = [x for x in h_entries if x.get("slotId") in EXCLUDE]
         a_starters = [x for x in a_entries if x.get("slotId") not in EXCLUDE]
-        a_bench = [x for x in a_entries if x.get("slotId") in EXCLUDE]
+        a_bench    = [x for x in a_entries if x.get("slotId") in EXCLUDE]
 
         hpts = float(home.get("totalPoints", 0) or 0)
         apts = float(away.get("totalPoints", 0) or 0)
@@ -687,7 +406,7 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
 
         def sum_proj(starters):
             projs = [p["proj"] for p in starters if isinstance(p.get("proj"), (int, float))]
-            return round(sum(projs), 2) if projs else None
+            return round(sum(projs), 2) if projs and len(projs) == len(starters) else None
 
         rows.append({
             "team": team_map.get(hid, f"Team {hid}"),
@@ -718,98 +437,81 @@ def build_week_stats_from_boxscore(boxscore, teams, week):
 # Weekly challenge logic
 # ======================
 
-def compute_week_challenge(week: int, matchups, standings, week_rows):
+def compute_week_challenge(week:int, matchups, standings, week_rows):
     """
     Returns dict {title:'Weekly Challenge Winner', winner:'Team ...', detail:'...'} or None.
-    Implements your updated rotation for Weeks 1–17.
+    Implements your updated rotation for Weeks 1–13.
     """
+
+    # --- helpers reused across weeks ---
 
     def highest_scoring_team():
         all_rows = []
         for m in matchups:
             all_rows.append({"team": m["home"], "pts": m["home_pts"]})
             all_rows.append({"team": m["away"], "pts": m["away_pts"]})
-        if not all_rows:
-            return None
+        if not all_rows: return None
         row = max(all_rows, key=lambda r: r["pts"])
-        return ("Highest Scoring Team", row["team"], f"{row['pts']} pts")
+        return ("Highest scoring team", row["team"], f"{row['pts']} pts")
 
     def team_with_highest_scoring_player_starters_incl_dst():
-        if not week_rows:
-            return None
+        if not week_rows: return None
         best = None
         for r in week_rows:
             for p in (r.get("starters") or []):
                 pts = p.get("points", 0)
                 if best is None or pts > best["points"]:
-                    best = {"team": r["team"], "player": p.get("name", "Player"), "points": pts}
-        if not best:
-            return None
+                    best = {"team": r["team"], "player": p.get("name","Player"), "points": pts}
+        if not best: return None
         return ("Highest scoring player (starter, D/ST incl.)", best["team"], f"{best['player']} — {best['points']} pts")
 
     def team_with_highest_scoring_bench_player():
-        if not week_rows:
-            return None
-        best = None
+        if not week_rows: return None
+        worst = None
         for r in week_rows:
             for p in (r.get("bench") or []):
                 pts = p.get("points", 0)
-                if best is None or pts > best["points"]:
-                    best = {
-                        "team": r["team"],
-                        "player": p.get("name", "Player"),
-                        "points": pts,
-                    }
-        if best is None:
-            return None
-        return (
-            "Highest Scoring Bench Player",
-            best["team"],
-            f"{best['player']} — {best['points']} pts",
-        )
+                if worst is None or pts < worst["points"]:
+                    worst = {"team": r["team"], "player": p.get("name","Player"), "points": pts}
+        if not worst: return None
+        return ("Highest scoring bench player", worst["team"], f"{worst['player']} — {worst['points']} pts")
 
     def smallest_margin_of_victory():
-        winners = [m for m in matchups if m["winner"] in ("home", "away")]
-        if not winners:
-            return None
+        winners = [m for m in matchups if m["winner"] in ("home","away")]
+        if not winners: return None
         m = min(winners, key=lambda x: x["abs_margin"])
-        win_team = m["home"] if m["winner"] == "home" else m["away"]
+        win_team = m["home"] if m["winner"]=="home" else m["away"]
         return ("Smallest margin of victory", win_team, f"margin {m['abs_margin']}")
 
     def widest_margin_of_victory():
-        winners = [m for m in matchups if m["winner"] in ("home", "away")]
-        if not winners:
-            return None
+        winners = [m for m in matchups if m["winner"] in ("home","away")]
+        if not winners: return None
         m = max(winners, key=lambda x: x["abs_margin"])
-        win_team = m["home"] if m["winner"] == "home" else m["away"]
+        win_team = m["home"] if m["winner"]=="home" else m["away"]
         return ("Widest margin of victory", win_team, f"margin {m['abs_margin']}")
 
     def highest_scoring_starting_k():
-        if not week_rows:
-            return None
+        if not week_rows: return None
         best = None
         for r in week_rows:
             for p in (r.get("starters") or []):
-                if p.get("slotId") == POS_K:
+                if p.get("posId") == POS_K:
                     pts = p.get("points", 0)
                     if best is None or pts > best["points"]:
-                        best = {"team": r["team"], "player": p.get("name", "K"), "points": pts}
-        if not best:
-            return None
+                        best = {"team": r["team"], "player": p.get("name","K"), "points": pts}
+        if not best: return None
         return ("Highest scoring starting K", best["team"], f"{best['player']} — {best['points']} pts")
 
     def highest_scoring_starting_qb():
-        if not week_rows:
-            return None
+        if not week_rows: return None
         best = None
         for r in week_rows:
             for p in (r.get("starters") or []):
-                if p.get("slotId") == POS_QB:
+                if p.get("posId") == POS_QB:
                     pts = p.get("points", 0)
                     if best is None or pts > best["points"]:
-                        best = {"team": r["team"], "player": p.get("name", "QB"), "points": pts}
-        if not best:
-            return None
+                        best = {"team": r["team"], "player": p.get("name","QB"), "points": pts}
+        if not best: return None
         return ("Highest scoring starting QB", best["team"], f"{best['player']} — {best['points']} pts")
 
     def most_points_scored_in_losing_effort():
@@ -819,75 +521,61 @@ def compute_week_challenge(week: int, matchups, standings, week_rows):
                 rows.append({"team": m["away"], "pts": m["away_pts"]})
             elif m["winner"] == "away":
                 rows.append({"team": m["home"], "pts": m["home_pts"]})
-        if not rows:
-            return None
+        if not rows: return None
         r = max(rows, key=lambda x: x["pts"])
         return ("Most points in a losing effort", r["team"], f"{r['pts']} pts")
 
     def first_place_after_week9():
-        if week < 9 or not standings:
-            return None
+        if week < 9 or not standings: return None
         top = standings[0]
         ties = f"-{top['ties']}" if top.get("ties") else ""
         return ("First place overall (after 9 weeks)", top["name"], f"{top['wins']}-{top['losses']}{ties}, PF {top['points_for']}")
 
     def team_with_dst_most_points():
-        if not week_rows:
-            return None
+        if not week_rows: return None
         best = None
         for r in week_rows:
             for p in (r.get("starters") or []):
                 if p.get("posId") == POS_DST:
                     pts = p.get("points", 0)
                     if best is None or pts > best["points"]:
-                        best = {"team": r["team"], "player": p.get("name", "D/ST"), "points": pts}
-        if not best:
-            return None
+                        best = {"team": r["team"], "player": p.get("name","D/ST"), "points": pts}
+        if not best: return None
         return ("D/ST with most points", best["team"], f"{best['player']} — {best['points']} pts")
 
     def highest_combined_starting_rb_points_incl_flex():
-        if not week_rows:
-            return None
+        if not week_rows: return None
         best_team = None
         best_sum = -1.0
         for r in week_rows:
             total = 0.0
             for p in (r.get("starters") or []):
                 if p.get("posId") == POS_RB:
-                    total += float(p.get("points", 0) or 0)
+                    total += float(p.get("points",0) or 0)
             if total > best_sum:
                 best_sum = total
                 best_team = r["team"]
-        if best_team is None:
-            return None
-        return ("Highest combined starting RB points (FLEX incl.)", best_team, f"{round(best_sum, 2)} pts")
+        if best_team is None: return None
+        return ("Highest combined starting RB points", best_team, f"{round(best_sum,2)} pts")
 
     def team_closest_to_projected_total():
-        if not week_rows:
+        if not week_rows or len(week_rows) != 2 * len(matchups):
             return None
-        best = None
-        for r in week_rows:
-            proj_sum = 0.0
-            have_proj = False
-            for p in (r.get("starters") or []):
-                pr = None
-                for k in ("projectedPoints", "projectedTotal", "proj", "pointsProjected"):
-                    pr = pr or p.get(k)
-                if isinstance(pr, (int, float)):
-                    proj_sum += float(pr)
-                    have_proj = True
-            if not have_proj:
-                continue
-            diff = abs(r["pts"] - proj_sum)
-            if best is None or diff < best["diff"]:
-                best = {"team": r["team"], "proj": round(proj_sum, 2), "actual": r["pts"], "diff": round(diff, 2)}
-        if not best:
+        if any(row["proj"] is None for row in week_rows):
             return None
-        return ("Closest to projected total", best["team"], f"diff {best['diff']} (proj {best['proj']} vs {best['actual']})")
+
+        def projection_gap(row):
+            return abs(round(row["pts"] * 100) - round(row["proj"] * 100))
+
+        best = min(week_rows, key=projection_gap)
+        return (
+            "Closest to projected total",
+            best["team"],
+            f"diff {projection_gap(best) / 100:.2f} (proj {best['proj']:.2f} vs {best['pts']:.2f})",
+        )
 
     def most_points_against_cumulative():
-        if not standings:
-            return None
+        if not standings: return None
         r = max(standings, key=lambda t: t.get("points_against", 0))
         pa = r.get("points_against", 0)
         return ("Most points against (season)", r["name"], f"{pa} against")
@@ -897,40 +585,36 @@ def compute_week_challenge(week: int, matchups, standings, week_rows):
         for m in matchups:
             all_rows.append({"team": m["home"], "pts": m["home_pts"]})
             all_rows.append({"team": m["away"], "pts": m["away_pts"]})
-        if not all_rows:
-            return None
+        if not all_rows: return None
         row = min(all_rows, key=lambda r: r["pts"])
         return ("Lowest weekly score", row["team"], f"{row['pts']} pts")
 
     def highest_scoring_flex():
-        if not week_rows:
-            return None
+        if not week_rows: return None
         best = None
         for r in week_rows:
             for p in (r.get("starters") or []):
                 if p.get("slotId") == LINEUP_SLOT_FLEX:
                     pts = p.get("points", 0)
                     if best is None or pts > best["points"]:
-                        best = {"team": r["team"], "player": p.get("name", "FLEX"), "points": pts}
-        if not best:
-            return None
+                        best = {"team": r["team"], "player": p.get("name","FLEX"), "points": pts}
+        if not best: return None
         return ("Highest scoring FLEX", best["team"], f"{best['player']} — {best['points']} pts")
 
     def highest_scoring_te():
-        if not week_rows:
-            return None
+        if not week_rows: return None
         best = None
         for r in week_rows:
             for p in (r.get("starters") or []):
                 if p.get("posId") == POS_TE:
                     pts = p.get("points", 0)
                     if best is None or pts > best["points"]:
-                        best = {"team": r["team"], "player": p.get("name", "TE"), "points": pts}
-        if not best:
-            return None
+                        best = {"team": r["team"], "player": p.get("name","TE"), "points": pts}
+        if not best: return None
         return ("Highest scoring TE", best["team"], f"{best['player']} — {best['points']} pts")
 
     def first_team_out_overall():
+        # 7th-place team in current standings (list already sorted in extract_standings)
         if not standings or len(standings) < 7:
             return None
         t = standings[6]
@@ -938,23 +622,23 @@ def compute_week_challenge(week: int, matchups, standings, week_rows):
         return ("First Team Out", t["name"], f"7th place • {rec}, PF {t['points_for']}")
 
     mapping = {
-        1: highest_scoring_team,
-        2: team_with_highest_scoring_player_starters_incl_dst,
-        3: team_with_highest_scoring_bench_player,
-        4: smallest_margin_of_victory,
-        5: widest_margin_of_victory,
-        6: highest_scoring_starting_k,
-        7: highest_scoring_starting_qb,
-        8: most_points_scored_in_losing_effort,
-        9: first_place_after_week9,
+        1:  highest_scoring_team,
+        2:  team_with_highest_scoring_player_starters_incl_dst,
+        3:  team_with_highest_scoring_bench_player,
+        4:  smallest_margin_of_victory,
+        5:  widest_margin_of_victory,
+        6:  highest_scoring_starting_k,
+        7:  highest_scoring_starting_qb,
+        8:  most_points_scored_in_losing_effort,
+        9:  first_place_after_week9,
         10: team_with_dst_most_points,
         11: highest_combined_starting_rb_points_incl_flex,
         12: team_closest_to_projected_total,
         13: most_points_against_cumulative,
-        14: lowest_scoring_team,
-        15: highest_scoring_flex,
-        16: highest_scoring_te,
-        17: first_team_out_overall,
+        14: lowest_scoring_team,          # NEW
+        15: highest_scoring_flex,         # NEW
+        16: highest_scoring_te,           # NEW
+        17: first_team_out_overall,       # NEW (Week 17 = 7th place)
     }
 
     fn = mapping.get(int(week))
@@ -965,12 +649,7 @@ def compute_week_challenge(week: int, matchups, standings, week_rows):
         if not res:
             return None
         title, winner, detail = res
-        return {
-            "title": "Weekly Challenge Winner",
-            "winner": winner,
-            "detail": detail,
-            "subtitle": title,
-        }
+        return {"title": "Weekly Challenge Winner", "winner": winner, "detail": detail, "subtitle": title}
     except Exception as e:
         print(f"[WARN] Challenge computation failed: {e}", file=sys.stderr)
         return None
@@ -979,160 +658,77 @@ def compute_week_challenge(week: int, matchups, standings, week_rows):
 # Upcoming challenge (new)
 # ============================
 
-def get_challenge_title_by_week(week: int) -> str | None:
+def get_challenge_title_by_week(week:int) -> str | None:
     titles = {
-        1: "Highest scoring team",
-        2: "Highest scoring player (starter, D/ST incl.)",
-        3: "Highest scoring bench player",
-        4: "Smallest margin of victory",
-        5: "Widest margin of victory",
-        6: "Highest scoring starting K",
-        7: "Highest scoring starting QB",
-        8: "Most points in a losing effort",
-        9: "First place overall (after 9 weeks)",
+        1:  "Highest scoring team",
+        2:  "Highest scoring player (starter, D/ST incl.)",
+        3:  "Highest scoring bench player",
+        4:  "Smallest margin of victory",
+        5:  "Widest margin of victory",
+        6:  "Highest scoring starting K",
+        7:  "Highest scoring starting QB",
+        8:  "Most points in a losing effort",
+        9:  "First place overall (after 9 weeks)",
         10: "D/ST with most points",
         11: "Highest combined starting RB points",
         12: "Closest to projected total",
         13: "Most points against (season)",
-        14: "Lowest weekly score",
-        15: "Highest scoring FLEX",
-        16: "Highest scoring TE",
-        17: "First Team Out",
+        14: "Lowest weekly score",          # NEW
+        15: "Highest scoring FLEX",         # NEW
+        16: "Highest scoring TE",           # NEW
+        17: "First Team Out",               # NEW
     }
     return titles.get(int(week))
 
-def describe_upcoming_challenge(current_week: int) -> dict | None:
+def describe_upcoming_challenge(current_week:int) -> dict | None:
     next_week = int(current_week) + 1
     title = get_challenge_title_by_week(next_week)
     if not title:
         return None
     return {
         "label": f"Next Week's Challenge (Week {next_week})",
-        "subtitle": title,
+        "subtitle": title
     }
 
 # ============================
 # Power rankings (new)
 # ============================
 
-def compute_power_rankings(scoreboard, teams, standings, current_week):
+def compute_power_rankings(standings: list[dict]) -> list[dict]:
     """
-    Calculate Massey ratings using completed ESPN matchups through
-    the selected week. Least-squares is used because early-season
-    schedules may not form a fully connected matrix.
+    Compute a simple weekly power ranking:
+      score = 2*wins - losses + (points_for - points_against) / 100
+    Sort by score desc, then PF desc.
     """
     if not standings:
         return []
-
-    team_map = {
-        t["id"]: _team_display_name(t)
-        for t in (teams or [])
-        if t.get("id") is not None
-    }
-
-    team_ids = sorted(team_map)
-    team_to_idx = {
-        team_id: idx
-        for idx, team_id in enumerate(team_ids)
-    }
-
-    num_teams = len(team_ids)
-    if num_teams == 0:
-        return []
-
-    massey_matrix = np.zeros((num_teams, num_teams))
-    margin_vector = np.zeros(num_teams)
-    completed_games = 0
-
-    for game in scoreboard.get("schedule") or []:
-        matchup_week = int(game.get("matchupPeriodId") or 0)
-        if matchup_week < 1 or matchup_week > int(current_week):
-            continue
-
-        home = game.get("home")
-        away = game.get("away")
-        if not home or not away:
-            continue
-
-        winner = str(game.get("winner") or "UNDECIDED").upper()
-        if winner not in ("HOME", "AWAY", "TIE"):
-            continue
-
-        home_id = home.get("teamId")
-        away_id = away.get("teamId")
-        if home_id not in team_to_idx or away_id not in team_to_idx:
-            continue
-
-        home_idx = team_to_idx[home_id]
-        away_idx = team_to_idx[away_id]
-        margin = float(home.get("totalPoints", 0) or 0) - float(
-            away.get("totalPoints", 0) or 0
-        )
-
-        massey_matrix[home_idx, home_idx] += 1
-        massey_matrix[away_idx, away_idx] += 1
-        massey_matrix[home_idx, away_idx] -= 1
-        massey_matrix[away_idx, home_idx] -= 1
-
-        margin_vector[home_idx] += margin
-        margin_vector[away_idx] -= margin
-        completed_games += 1
-
-    if completed_games == 0:
-        ratings = np.zeros(num_teams)
-    else:
-        constrained_matrix = np.vstack([
-            massey_matrix,
-            np.ones(num_teams),
-        ])
-        constrained_margin = np.append(margin_vector, 0)
-
-        ratings = np.linalg.lstsq(
-            constrained_matrix,
-            constrained_margin,
-            rcond=None,
-        )[0]
-
-    rating_by_name = {
-        team_map[team_id]: float(ratings[idx])
-        for idx, team_id in enumerate(team_ids)
-    }
-
     rows = []
     for r in standings:
-        name = r["name"]
         wins = r.get("wins", 0)
         losses = r.get("losses", 0)
         pf = float(r.get("points_for", 0))
         pa = float(r.get("points_against", 0))
-
+        score = (2 * wins) - losses + (pf - pa) / 100.0
         rows.append({
-            "name": name,
-            "record": f"{wins}-{losses}" + (
-                f"-{r['ties']}" if r.get("ties") else ""
-            ),
+            "name": r["name"],
+            "record": f"{wins}-{losses}" + (f"-{r['ties']}" if r.get("ties") else ""),
             "pf": round(pf, 2),
             "pa": round(pa, 2),
-            "score": round(rating_by_name.get(name, 0), 2),
+            "score": round(score, 3)
         })
-
-    rows.sort(
-        key=lambda row: (row["score"], row["pf"]),
-        reverse=True,
-    )
-
-    for rank, row in enumerate(rows, start=1):
-        row["rank"] = rank
-
+    rows.sort(key=lambda x: (x["score"], x["pf"]), reverse=True)
+    for i, r in enumerate(rows, start=1):
+        r["rank"] = i
     return rows
 
 # =========================================
 # NEW: Build full Weekly Challenges section
 # =========================================
 
-MAX_CHALLENGE_WEEK = 17
+MAX_CHALLENGE_WEEK = 17  # rotation covers weeks 1–17
 
-def _fetch_week_bits(season: int, week: int):
+def _fetch_week_bits(season:int, week:int):
+    """Fetch scoreboard/teams/box + transform for a given week."""
     payloads = espn_fetch_jsons(LEAGUE_ID, season, week)
     scoreboard = payloads["scoreboard"]
     teams = payloads["teams"]
@@ -1142,7 +738,12 @@ def _fetch_week_bits(season: int, week: int):
     standings = extract_standings(teams)
     return matchups, standings, week_rows
 
-def build_weekly_challenges(season: int, current_week: int) -> list[dict]:
+def build_weekly_challenges(season:int, current_week:int) -> list[dict]:
+    """
+    Returns rows: [{week, title, winner, detail}]
+    - For weeks <= current_week: compute winner from that week’s data.
+    - For weeks  > current_week: 'TBD' winner with challenge title.
+    """
     rows = []
     for wk in range(1, MAX_CHALLENGE_WEEK + 1):
         title = get_challenge_title_by_week(wk) or f"Challenge Week {wk}"
@@ -1155,13 +756,13 @@ def build_weekly_challenges(season: int, current_week: int) -> list[dict]:
                         "week": wk,
                         "title": title,
                         "winner": ch["winner"],
-                        "detail": ch["detail"],
+                        "detail": ch["detail"]
                     })
                 else:
-                    rows.append({"week": wk, "title": title, "winner": "—", "detail": ""})
+                    rows.append({"week": wk, "title": title, "winner": "Projections unavailable" if wk == 12 else "—", "detail": ""})
             except Exception as e:
                 print(f"[WARN] Weekly challenge W{wk} failed: {e}", file=sys.stderr)
-                rows.append({"week": wk, "title": title, "winner": "—", "detail": ""})
+                rows.append({"week": wk, "title": title, "winner": "Projections unavailable" if wk == 12 else "—", "detail": ""})
         else:
             rows.append({"week": wk, "title": title, "winner": "TBD", "detail": ""})
     return rows
@@ -1171,189 +772,57 @@ def build_weekly_challenges(season: int, current_week: int) -> list[dict]:
 # ===============
 
 def build_narrative(matchups, week, week_rows=None):
+    """
+    Week recap with:
+      - closest game
+      - biggest blowout
+      - rotating tease for any team >20 below projection (if projections available)
+      - rotating jab for the week's lowest score
+    Rotation index = (week-1) % 3
+    """
     if not matchups:
         return f"No results yet for Week {week}."
 
     closest = min(matchups, key=lambda m: m["abs_margin"])
     blowout = max(matchups, key=lambda m: m["abs_margin"])
-    lowest_pair = min(
-        matchups,
-        key=lambda m: min(m["home_pts"], m["away_pts"])
-    )
+    lowest_pair = min(matchups, key=lambda m: min(m["home_pts"], m["away_pts"]))
+    loser_team = lowest_pair["home"] if lowest_pair["home_pts"] < lowest_pair["away_pts"] else lowest_pair["away"]
+    loser_score = min(lowest_pair["home_pts"], lowest_pair["away_pts"])
 
-    loser_team = (
-        lowest_pair["home"]
-        if lowest_pair["home_pts"] < lowest_pair["away_pts"]
-        else lowest_pair["away"]
-    )
-    loser_score = min(
-        lowest_pair["home_pts"],
-        lowest_pair["away_pts"]
-    )
-
-    idx = (int(week) - 1) % 6
     lines = []
+    lines.append(f"Week {week} is in the books!")
+    lines.append(
+        f" The closest battle was between {closest['away']} and {closest['home']}, "
+        f"decided by just {closest['abs_margin']} points."
+    )
+    lines.append(
+        f" Meanwhile, {blowout['home']} vs {blowout['away']} was a blowout "
+        f"with a margin of {blowout['abs_margin']}."
+    )
 
-    opening_msgs = [
-        f"Week {week} is officially in the books, and the fantasy gods have reviewed the evidence.",
-        f"Week {week} left receipts—some impressive, some deeply unfortunate.",
-        f"Another week of lineup decisions, questionable projections, and emotional damage is complete.",
-        f"The dust has settled on Week {week}, and not everyone escaped with their dignity intact.",
-        f"Week {week} delivered the usual mix of brilliance, bad luck, and players going off on the bench.",
-        f"That’s a wrap on Week {week}. Let’s examine the damage.",
-    ]
-    lines.append(opening_msgs[idx])
-
-    closest_msgs = [
-        (
-            f"{closest['away']} and {closest['home']} produced the week’s "
-            f"closest matchup, separated by only {closest['abs_margin']:.1f} points."
-        ),
-        (
-            f"Every decimal mattered between {closest['away']} and "
-            f"{closest['home']}, with just {closest['abs_margin']:.1f} points "
-            f"deciding it."
-        ),
-        (
-            f"The matchup between {closest['away']} and {closest['home']} "
-            f"came down to the wire—a margin of only "
-            f"{closest['abs_margin']:.1f}."
-        ),
-        (
-            f"{closest['away']} and {closest['home']} were one stat correction "
-            f"away from chaos, finishing only {closest['abs_margin']:.1f} "
-            f"points apart."
-        ),
-        (
-            f"The week’s nail-biter belonged to {closest['away']} and "
-            f"{closest['home']}, decided by {closest['abs_margin']:.1f} points."
-        ),
-        (
-            f"No matchup was tighter than {closest['away']} versus "
-            f"{closest['home']}, where the final difference was just "
-            f"{closest['abs_margin']:.1f}."
-        ),
-    ]
-    lines.append(closest_msgs[idx])
-
-    blowout_msgs = [
-        (
-            f"At the other end of the spectrum, {blowout['home']} versus "
-            f"{blowout['away']} ended with a {blowout['abs_margin']:.1f}-point "
-            f"gap. Competitive balance took the week off."
-        ),
-        (
-            f"{blowout['home']} and {blowout['away']} supplied the week’s "
-            f"largest margin at {blowout['abs_margin']:.1f} points. "
-            f"The mercy-rule committee has been notified."
-        ),
-        (
-            f"The matchup between {blowout['home']} and {blowout['away']} "
-            f"was settled by {blowout['abs_margin']:.1f} points—and was "
-            f"probably settled well before Monday night."
-        ),
-        (
-            f"{blowout['home']} versus {blowout['away']} turned into the "
-            f"week’s runaway result, with a margin of "
-            f"{blowout['abs_margin']:.1f}."
-        ),
-        (
-            f"The widest gap belonged to {blowout['home']} and "
-            f"{blowout['away']}: {blowout['abs_margin']:.1f} points and "
-            f"very little suspense."
-        ),
-        (
-            f"{blowout['home']} and {blowout['away']} finished "
-            f"{blowout['abs_margin']:.1f} points apart. One side had fun."
-        ),
-    ]
-    lines.append(blowout_msgs[idx])
-
+    idx = (int(week) - 1) % 3
     if isinstance(week_rows, list) and week_rows:
-        underperformers = []
-
-        for row in week_rows:
-            projected = row.get("proj")
-            points = row.get("pts", 0)
-
-            if (
-                isinstance(projected, (int, float))
-                and (projected - points) >= 20
-            ):
-                underperformers.append({
-                    "team": row["team"],
-                    "proj": float(projected),
-                    "pts": float(points),
-                    "delta": round(
-                        float(projected - points),
-                        2,
-                    ),
-                })
-
-        if underperformers:
-            worst = max(
-                underperformers,
-                key=lambda team: team["delta"],
-            )
-
-            underperformance_msgs = [
-                (
-                    f"{worst['team']} was projected for "
-                    f"{worst['proj']:.1f} but delivered only "
-                    f"{worst['pts']:.1f}—a {worst['delta']:.1f}-point miss."
-                ),
-                (
-                    f"The projections believed in {worst['team']}. Reality "
-                    f"did not: {worst['pts']:.1f} against an expected "
-                    f"{worst['proj']:.1f}."
-                ),
-                (
-                    f"{worst['team']} fell {worst['delta']:.1f} points short "
-                    f"of projection. The computers would like a do-over."
-                ),
-                (
-                    f"The week’s biggest projection miss belonged to "
-                    f"{worst['team']}: expected {worst['proj']:.1f}, scored "
-                    f"{worst['pts']:.1f}."
-                ),
-                (
-                    f"{worst['team']}'s {worst['proj']:.1f}-point projection "
-                    f"aged poorly after a {worst['pts']:.1f}-point finish."
-                ),
-                (
-                    f"{worst['team']} undercut its projection by "
-                    f"{worst['delta']:.1f} points. Analytics can be cruel."
-                ),
+        underperf = []
+        for r in week_rows:
+            proj = r.get("proj")
+            pts = r.get("pts", 0)
+            if isinstance(proj, (int, float)) and (proj - pts) >= 20:
+                underperf.append({"team": r["team"], "proj": float(proj), "pts": float(pts), "delta": round(float(proj - pts), 2)})
+        if underperf:
+            worst = max(underperf, key=lambda x: x["delta"])
+            u_msgs = [
+                f"{worst['team']} missed the memo: projected {worst['proj']:.1f}, delivered {worst['pts']:.1f} (−{worst['delta']:.1f}).",
+                f"{worst['team']} got humbled—{worst['proj']:.1f} projected, only {worst['pts']:.1f}. That’s a {worst['delta']:.1f}-point faceplant.",
+                f"Vegas had {worst['team']} at {worst['proj']:.1f}; reality said {worst['pts']:.1f}. {worst['delta']:.1f} under. Yikes.",
             ]
-            lines.append(underperformance_msgs[idx])
+            lines.append(" " + u_msgs[idx])
 
-    low_score_msgs = [
-        (
-            f"Bringing up the rear was {loser_team} with "
-            f"{loser_score:.1f} points. Someone check the lineup settings."
-        ),
-        (
-            f"The weekly scoring floor belongs to {loser_team}: "
-            f"{loser_score:.1f} points. The bench is requesting an inquiry."
-        ),
-        (
-            f"{loser_team} posted the week’s lowest total at "
-            f"{loser_score:.1f}. Offensive coordinator interviews begin Tuesday."
-        ),
-        (
-            f"At {loser_score:.1f} points, {loser_team} secured the kind of "
-            f"weekly distinction nobody wants."
-        ),
-        (
-            f"{loser_team} finished with a league-low "
-            f"{loser_score:.1f} points. Thoughts and prayers to the roster."
-        ),
-        (
-            f"The basement this week belongs to {loser_team}, whose "
-            f"{loser_score:.1f} points left plenty of room for improvement."
-        ),
+    l_msgs = [
+        f"And bringing up the rear, {loser_team} with just {loser_score:.1f}. Someone check their Wi-Fi.",
+        f"Weekly floor goes to {loser_team}: {loser_score:.1f} points. Bench might sue for playing time.",
+        f"{loser_team} posted {loser_score:.1f}. The kicker’s carpool scored more.",
     ]
-    lines.append(low_score_msgs[idx])
+    lines.append(" " + l_msgs[idx])
 
     return " ".join(lines)
 
@@ -1361,23 +830,25 @@ def build_narrative(matchups, week, week_rows=None):
 # HTML template
 # =============
 
-HTML_TMPL = Template("""<!doctype html>
+HTML_TMPL = Template("""
+<!doctype html>
 <html>
   <body style="margin:0; padding:0; background:#f5f7fb;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f5f7fb; padding:24px 0;">
       <tr>
         <td align="center">
           <table role="presentation" width="640" cellspacing="0" cellpadding="0" border="0" style="width:640px; max-width:100%; background:#ffffff; border-radius:12px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06);">
-
+    
+<!-- Header -->
 <tr>
-  <td bgcolor="#0f172a" style="background-color:#0f172a !important; color:#ffffff !important; padding:18px 28px; font-family:Arial, Helvetica, sans-serif;">
+  <td style="background:#0f172a; color:#ffffff; padding:18px 28px; font-family:Arial, Helvetica, sans-serif;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       <tr>
+        <!-- Left: Title -->
         <td align="left" valign="middle" style="padding-right:12px;">
-          <div style="font-size:22px; line-height:1.2; font-weight:700; letter-spacing:.3px; color:#ffffff !important;">
-              Geno's Weekly
-          </div>
+          <div style="font-size:22px; line-height:1.2; font-weight:700; letter-spacing:.3px;">Geno's Weekly</div>
         </td>
+        <!-- Right: Logo -->
         <td align="right" valign="middle" width="120" style="width:120px;">
           {% if logo_url %}
           <img src="{{ logo_url }}"
@@ -1391,6 +862,7 @@ HTML_TMPL = Template("""<!doctype html>
   </td>
 </tr>
 
+            <!-- Narrative -->
             <tr>
               <td style="padding:20px 24px; font-family:Arial, Helvetica, sans-serif;">
                 <div style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Weekly Recap</div>
@@ -1400,6 +872,55 @@ HTML_TMPL = Template("""<!doctype html>
               </td>
             </tr>
 
+            <!-- Weekly Challenge Winner -->
+            {% if challenge %}
+            <tr>
+              <td style="padding:0 24px 8px 24px; font-family:Arial, Helvetica, sans-serif;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#ecfdf5; border:1px solid #10b981; border-radius:10px;">
+                  <tr>
+                    <td style="padding:14px 16px;">
+                      <div style="font-size:15px; font-weight:700; color:#065f46; margin-bottom:4px;">
+                        🏅 Weekly Challenge Winner — {{ challenge.subtitle }}
+                      </div>
+                      <div style="font-size:14px; color:#065f46;">
+                        <strong>{{ challenge.winner }}</strong> <span style="opacity:.85;">({{ challenge.detail }})</span>
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            {% endif %}
+
+            {% if week == 12 and not challenge %}
+            <tr>
+              <td style="padding:12px 28px; font-family:Arial, Helvetica, sans-serif;">
+                Week 12 Challenge — Closest to projected total. Complete projections unavailable.
+              </td>
+            </tr>
+            {% endif %}
+
+            <!-- Upcoming Weekly Challenge -->
+            {% if next_challenge %}
+            <tr>
+              <td style="padding:0 24px 8px 24px; font-family:Arial, Helvetica, sans-serif;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#eff6ff; border:1px solid #3b82f6; border-radius:10px;">
+                  <tr>
+                    <td style="padding:14px 16px;">
+                      <div style="font-size:15px; font-weight:700; color:#1e40af; margin-bottom:4px;">
+                        🔮 {{ next_challenge.label }}
+                      </div>
+                      <div style="font-size:14px; color:#1e3a8a;">
+                        {{ next_challenge.subtitle }}
+                      </div>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            {% endif %}
+
+                       <!-- Matchups -->
             <tr>
               <td style="padding:12px 24px 6px 24px; font-family:Arial, Helvetica, sans-serif;">
                 <div style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Matchups & Results</div>
@@ -1441,278 +962,88 @@ HTML_TMPL = Template("""<!doctype html>
               </td>
             </tr>
 
-            {% if challenge %}
-            <tr>
-              <td style="padding:0 24px 8px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#ecfdf5; border:1px solid #10b981; border-radius:10px;">
-                  <tr>
-                    <td style="padding:14px 16px;">
-                      <div style="font-size:15px; font-weight:700; color:#065f46; margin-bottom:4px;">
-                        🏅 Weekly Challenge Winner — {{ challenge.subtitle }}
-                      </div>
-                      <div style="font-size:14px; color:#065f46;">
-                        <strong>{{ challenge.winner }}</strong> <span style="opacity:.85;">({{ challenge.detail }})</span>
-                      </div>
-                    </td>
-                  </tr>
-                </table>
-              </td>
-            </tr>
-            {% endif %}
+            <!-- Standings -->
+ {% if standings and standings|length > 0 %}
+<tr>
+  <td style="padding:4px 24px 12px 24px; font-family:Arial, Helvetica, sans-serif;">
+    <div style="font-size:16px; font-weight:700; color:#0f172a; margin:14px 0 8px;">Standings</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; border:1px solid #e5e7eb;">
+      <thead>
+        <tr style="background:#f1f5f9;">
+          <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Team</th>
+          <th align="center" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">W-L-T</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in standings %}
+        <tr>
+          <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ r.name }}</td>
+          <td align="center" style="padding:8px 10px; font-size:13px; color:#334155; border-bottom:1px solid #e5e7eb;">
+            {{ r.wins }}-{{ r.losses }}{% if r.ties %}-{{ r.ties }}{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </td>
+</tr>
+{% endif %}
 
-            {% if standings and standings|length > 0 %}
-            <tr>
-              <td style="padding:4px 24px 12px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <div style="font-size:16px; font-weight:700; color:#0f172a; margin:14px 0 8px;">
-                  Standings
-                </div>
-
-                <table role="presentation"
-                       width="100%"
-                       cellpadding="0"
-                       cellspacing="0"
-                       border="0"
-                       style="border-collapse:collapse; border:1px solid #e5e7eb;">
-                  <thead>
-                    <tr style="background:#f1f5f9;">
-                      <th align="left"
-                          style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">
-                        Team
-                      </th>
-                      <th align="center"
-                          style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">
-                        W-L-T
-                      </th>
-                    </tr>
-                  </thead>
-
-                  <tbody>
-                    {% for r in standings %}
-                    <tr>
-                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">
-                        {% if r.logo %}
-                        <img src="{{ r.logo }}"
-                             alt=""
-                             width="28"
-                             height="28"
-                             style="width:28px; height:28px; border-radius:50%; object-fit:cover; vertical-align:middle; margin-right:8px;">
-                        {% endif %}
-                        <span style="vertical-align:middle;">
-                            {{ r.name }}{% if r.championship_marker %} {{ r.championship_marker }}{% endif %}
-                        </span>
-                      </td>
-
-                      <td align="center" style="padding:8px 10px; font-size:13px; color:#334155; border-bottom:1px solid #e5e7eb;">
-                        {{ r.wins }}-{{ r.losses }}{% if r.ties %}-{{ r.ties }}{% endif %}
-                      </td>
-                    </tr>
-                    {% endfor %}
-                  </tbody>
-                </table>
-              </td>
-            </tr>
-            {% endif %}
-
+            <!-- Power Rankings -->
             {% if power and power|length > 0 %}
             <tr>
               <td style="padding:4px 24px 20px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <div style="font-size:16px; font-weight:700; color:#0f172a; margin:14px 0 8px;">Power Rankings{% if (week|int) <= 2 %} (Provisional){% endif %}</div>
+                <div style="font-size:16px; font-weight:700; color:#0f172a; margin:14px 0 8px;">Power Rankings</div>
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; border:1px solid #e5e7eb;">
                   <thead>
                     <tr style="background:#f1f5f9;">
                       <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">#</th>
                       <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Team</th>
                       <th align="center" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Record</th>
-                      <th align="right" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Massey</th>
+                      <th align="right" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">PF</th>
+                      <th align="right" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">PA</th>
+                      <th align="right" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Score</th>
                     </tr>
                   </thead>
                   <tbody>
                     {% for r in power %}
                     <tr>
                       <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ r.rank }}</td>
-                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">
-                        {{ r.name }}
-                      </td>
+                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ r.name }}</td>
                       <td align="center" style="padding:8px 10px; font-size:13px; color:#334155; border-bottom:1px solid #e5e7eb;">{{ r.record }}</td>
+                      <td align="right" style="padding:8px 10px; font-size:13px; color:#334155; border-bottom:1px solid #e5e7eb;">{{ r.pf }}</td>
+                      <td align="right" style="padding:8px 10px; font-size:13px; color:#334155; border-bottom:1px solid #e5e7eb;">{{ r.pa }}</td>
                       <td align="right" style="padding:8px 10px; font-size:13px; color:#334155; border-bottom:1px solid #e5e7eb;">{{ r.score }}</td>
                     </tr>
                     {% endfor %}
                   </tbody>
                 </table>
-                <div style="font-size:11px; color:#94a3b8; margin-top:6px;">
-                    Massey rating based on scoring margins and opponent strength through Week {{ week }}. Ratings are centered around zero; higher is better.
-                </div>
+                <div style="font-size:11px; color:#94a3b8; margin-top:6px;">Score = 2×Wins − Losses + (PF − PA)/100</div>
               </td>
             </tr>
             {% endif %}
 
-            {% if (week|int) >= 10 and playoff_bracket and playoff_bracket|length > 0 %}
-            <tr>
-              <td style="padding:16px 24px 8px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <div style="font-size:14px; font-weight:700; color:#111827; text-transform:uppercase; letter-spacing:.1em; margin-bottom:2px;">
-                  Winner's Bracket
-                </div>
-                <div style="font-size:11px; color:#6b7280; text-transform:uppercase; letter-spacing:.12em; margin-bottom:10px;">
-                  {% if playoff_bracket[0].result_tag == 'PROJ' %}
-                    Projected | Round 1
-                  {% else %}
-                    Playoffs
-                  {% endif %}
-                </div>
-
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate; border-spacing:0 8px;">
-                  <tbody>
-                    {% for g in playoff_bracket %}
-                    <tr>
-                      <td>
-                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-                               style="border-radius:10px; border:1px solid #e5e7eb; background:#ffffff;">
-                          <tr>
-                            <td style="padding:8px 10px; width:36px; vertical-align:top;">
-                              {% if g.team1_logo %}
-                              <img src="{{ g.team1_logo }}" alt="{{ g.team1 }}" width="28" height="28"
-                                   style="display:block; border-radius:999px; object-fit:cover;">
-                              {% else %}
-                              <div style="width:28px; height:28px; border-radius:999px; background:#e5e7eb;"></div>
-                              {% endif %}
-                            </td>
-                            <td style="padding:8px 10px 4px 0; vertical-align:top;">
-                              <div style="font-size:13px; color:#111827; font-weight:600;">
-                                {% if g.team1_seed %}#{{ g.team1_seed }} {% endif %}{{ g.team1 }}
-                              </div>
-                              {% if g.team1_record %}
-                              <div style="font-size:11px; color:#6b7280; margin-top:2px;">
-                                ({{ g.team1_record }})
-                              </div>
-                              {% endif %}
-                            </td>
-                            <td style="padding:8px 10px 4px 10px; text-align:right; vertical-align:top; white-space:nowrap;">
-                              {% if g.score and g.result_tag != 'PROJ' %}
-                                <div style="font-size:13px; font-weight:700; color:#111827;"></div>
-                              {% elif g.status == 'BYE' %}
-                                <div style="font-size:11px; color:#6b7280; font-weight:600;">BYE</div>
-                              {% endif %}
-                            </td>
-                          </tr>
-
-                          <tr>
-                            <td style="padding:0 10px 8px 10px; width:36px; vertical-align:top;">
-                              {% if g.team2 %}
-                                {% if g.team2_logo %}
-                                <img src="{{ g.team2_logo }}" alt="{{ g.team2 }}" width="28" height="28"
-                                     style="display:block; border-radius:999px; object-fit:cover;">
-                                {% else %}
-                                <div style="width:28px; height:28px; border-radius:999px; background:#e5e7eb;"></div>
-                                {% endif %}
-                              {% else %}
-                                <div style="width:28px; height:28px; border-radius:999px; background:#f3f4f6;"></div>
-                              {% endif %}
-                            </td>
-                            <td style="padding:0 10px 8px 0; vertical-align:middle;">
-                              {% if g.team2 %}
-                              <div style="font-size:13px; color:#111827; font-weight:600;">
-                                {% if g.team2_seed %}#{{ g.team2_seed }} {% endif %}{{ g.team2 }}
-                              </div>
-                              {% if g.team2_record %}
-                              <div style="font-size:11px; color:#6b7280; margin-top:2px;">
-                                ({{ g.team2_record }})
-                              </div>
-                              {% endif %}
-                              {% else %}
-                              <div style="font-size:13px; color:#9ca3af; font-style:italic;">
-                                BYE
-                              </div>
-                              {% endif %}
-                            </td>
-                            <td style="padding:0 10px 8px 10px; text-align:right; vertical-align:middle; white-space:nowrap;">
-                              {% if g.status and g.result_tag != 'PROJ' %}
-                                <div style="font-size:11px; color:#6b7280;">{{ g.status }}</div>
-                              {% endif %}
-                            </td>
-                          </tr>
-                        </table>
-                      </td>
-                    </tr>
-                    {% endfor %}
-                  </tbody>
-                </table>
-
-                <div style="font-size:11px; color:#94a3b8; margin-top:6px;">
-                  {% if playoff_bracket[0].result_tag == 'PROJ' %}
-                    Projected based on current standings (not an official ESPN bracket).
-                  {% else %}
-                    Pulled directly from ESPN’s live playoff schedule.
-                  {% endif %}
-                </div>
-              </td>
-            </tr>
-            {% endif %}
-
-            {% if waiver and waiver|length > 0 %}
-            <tr>
-              <td style="padding:12px 24px 6px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <div style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Waiver Wire Order (Next Week)</div>
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; border:1px solid #e5e7eb;">
-                  <thead>
-                    <tr style="background:#f1f5f9;">
-                      <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">#</th>
-                      <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Team</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {% for w in waiver %}
-                    <tr>
-                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ w.rank }}</td>
-                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ w.name }}</td>
-                    </tr>
-                    {% endfor %}
-                  </tbody>
-                </table>
-                <div style="font-size:11px; color:#94a3b8; margin-top:6px;">Inverse of Standings</div>
-              </td>
-            </tr>
-            {% endif %}
-
-            {% if next_challenge %}
-            <tr>
-              <td style="padding:0 24px 8px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#eff6ff; border:1px solid #3b82f6; border-radius:10px;">
-                  <tr>
-                    <td style="padding:14px 16px;">
-                      <div style="font-size:15px; font-weight:700; color:#1e40af; margin-bottom:4px;">
-                        🔮 {{ next_challenge.label }}
-                      </div>
-                      <div style="font-size:14px; color:#1e3a8a;">
-                        {{ next_challenge.subtitle }}
-                      </div>
-                    </td>
-                  </tr>
-                </table>
-              </td>
-            </tr>
-            {% endif %}
-
+   <!-- Weekly Challenges (ALL WEEKS) -->
             {% if weekly_challenges and weekly_challenges|length > 0 %}
             <tr>
               <td style="padding:12px 24px 6px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <div style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Challenge Tracker</div>
+                <div style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Weekly Challenges</div>
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; border:1px solid #e5e7eb;">
                   <thead>
                     <tr style="background:#f1f5f9;">
                       <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Week</th>
                       <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Challenge</th>
-                      <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Result</th>
+                      <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Winner</th>
+                      <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Details</th>
                     </tr>
                   </thead>
                   <tbody>
                     {% for row in weekly_challenges %}
                     <tr>
                       <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">W{{ row.week }}</td>
-                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ (' ' ~ (row.title|title) ~ ' ')|replace(' Qb ', ' QB ')|replace(' Rb ', ' RB ')|replace(' Te ', ' TE ')|replace(' Wr ', ' WR ')|replace(' D/St ', ' D/ST ')|replace('(Flex Incl.)', '(FLEX incl.)')|trim }}</td>
-                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">
-                        <strong>{{ row.winner }}</strong>
-                        {% if row.detail %}<div style="font-size:12px; color:#64748b; margin-top:2px;">{{ row.detail }}</div>{% endif %}
-                      </td>
+                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ row.title }}</td>
+                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ row.winner }}</td>
+                      <td style="padding:8px 10px; font-size:13px; color:#334155; border-bottom:1px solid #e5e7eb;">{{ row.detail }}</td>
                     </tr>
                     {% endfor %}
                   </tbody>
@@ -1720,13 +1051,41 @@ HTML_TMPL = Template("""<!doctype html>
               </td>
             </tr>
             {% endif %}
-
+            
+<!-- Waiver Order -->
+{% if waiver and waiver|length > 0 %}
+<tr>
+  <td style="padding:12px 24px 6px 24px; font-family:Arial, Helvetica, sans-serif;">
+    <div style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Waiver Wire Order (Next Week)</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; border:1px solid #e5e7eb;">
+      <thead>
+        <tr style="background:#f1f5f9;">
+          <th align="left"  style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">#</th>
+          <th align="left"  style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Team</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for w in waiver %}
+        <tr>
+          <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ w.rank }}</td>
+          <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ w.name }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div style="font-size:11px; color:#94a3b8; margin-top:6px;">If your league uses rolling waivers or FAAB, this reflects the current priority. Otherwise it’s the inverse of standings.</div>
+  </td>
+</tr>
+{% endif %}
+            
+            <!-- Footer -->
             <tr>
               <td style="padding:18px 24px 26px 24px; font-family:Arial, Helvetica, sans-serif; color:#94a3b8; font-size:12px; text-align:center;">
-                Sent from Geno's $600 Jaw League Headquarters By Commissioner Lally's Office • Week {{ week }}<br>
+                Sent from the Geno's league headquarters by Commissioner Lally's office • Week {{ week }}<br>
+                Generated {{ now }}
               </td>
             </tr>
-
+            
           </table>
         </td>
       </tr>
@@ -1744,45 +1103,32 @@ def main():
     season = int(SEASON) if SEASON else today.year
     week = int(WEEK) if WEEK else 1
 
+    # current week payload
     payloads = espn_fetch_jsons(LEAGUE_ID, season, week)
     scoreboard = payloads["scoreboard"]
     teams = payloads["teams"]
-    boxscore = payloads["boxscore"]
+    boxscore = payloads["boxscore"]  # may be None if league hides it
 
     matchups = summarize_matchups(scoreboard, teams, week)
     standings = extract_standings(teams)
     week_rows = build_week_stats_from_boxscore(boxscore, teams, week)
 
-    challenge = compute_week_challenge(
-        week,
-        matchups,
-        standings,
-        week_rows,
-    )
-    next_challenge = describe_upcoming_challenge(week)
-    
-    power = compute_power_rankings(
-        scoreboard,
-        teams,
-        standings,
-        week,
-    )
+    # compute Weekly Challenge for current week
+    challenge = compute_week_challenge(week, matchups, standings, week_rows)
 
+    # NEW: compute Power Rankings & Upcoming Challenge
+    power = compute_power_rankings(standings)
+    next_challenge = describe_upcoming_challenge(week)
+
+    # NEW: build full Weekly Challenges table (Weeks 1–13)
     weekly_challenges = build_weekly_challenges(season, week)
+
     waiver = compute_waiver_order(teams, standings)
 
-    # Playoff bracket: real if available, else projected preview
-    playoff_bracket: list[dict] = []
-    try:
-        playoff_bracket = build_real_playoff_bracket(season, teams, current_week=week)
-    except Exception as e:
-        print(f"[WARN] Playoff bracket fetch failed: {e}", file=sys.stderr)
-        playoff_bracket = []
-
-    if (not playoff_bracket) and standings and len(standings) >= 6:
-        playoff_bracket = build_playoff_preview_from_standings(standings, teams)
-
     narrative = build_narrative(matchups, week, week_rows)
+
+    if week == 12 and challenge is None:
+        print("[WARN] Week 12 challenge requires complete starting-lineup projections.", file=sys.stderr)
 
     if not matchups:
         print("[WARN] No matchups found for that week/season.", file=sys.stderr)
@@ -1796,12 +1142,11 @@ def main():
         next_challenge=next_challenge,
         power=power,
         weekly_challenges=weekly_challenges,
-        waiver=waiver,
-        playoff_bracket=playoff_bracket,
-        logo_url=LOGO_URL,
-        now=datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        waiver=waiver,                # <— NEW
+        logo_url=LOGO_URL,            # <— LOGO
+        now=datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     )
-    subject = f"Geno's Weekly — Week {week}"
+    subject = f"Fantasy Week {week} Results & Notes"
 
     os.makedirs("out", exist_ok=True)
     with open("out/body.html", "w", encoding="utf-8") as f:
