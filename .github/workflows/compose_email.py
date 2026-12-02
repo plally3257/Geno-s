@@ -1621,14 +1621,16 @@ HTML_TMPL = Template("""<!doctype html>
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate; border-spacing:0 8px;">
                   <tbody>
                     {% for g in playoff_bracket %}
+                    {% set team1_logo = (standings | selectattr('name', 'equalto', g.team1) | selectattr('logo') | map(attribute='logo') | first | default(g.team1_logo)) if g.result_tag == 'PROJ' else g.team1_logo %}
+                    {% set team2_logo = (standings | selectattr('name', 'equalto', g.team2) | selectattr('logo') | map(attribute='logo') | first | default(g.team2_logo)) if g.result_tag == 'PROJ' else g.team2_logo %}
                     <tr>
                       <td>
                         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
                                class="email-content email-border" style="border-radius:10px; border:1px solid #e5e7eb; background:#ffffff;">
                           <tr>
                             <td style="padding:8px 10px; width:36px; vertical-align:top;">
-                              {% if g.team1_logo %}
-                              <img src="{{ g.team1_logo }}" alt="{{ g.team1 }}" width="28" height="28"
+                              {% if team1_logo %}
+                              src="{{ team1_logo }}" alt="{{ g.team1 }}" width="28" height="28"
                                    style="display:block; border-radius:999px; object-fit:cover;">
                               {% else %}
                               <div class="email-placeholder" style="width:28px; height:28px; border-radius:999px; background:#e5e7eb;"></div>
@@ -1656,8 +1658,8 @@ HTML_TMPL = Template("""<!doctype html>
                           <tr>
                             <td style="padding:0 10px 8px 10px; width:36px; vertical-align:top;">
                               {% if g.team2 %}
-                                {% if g.team2_logo %}
-                                <img src="{{ g.team2_logo }}" alt="{{ g.team2 }}" width="28" height="28"
+                                {% if team2_logo %}
+                                <img src="{{ team2_logo }}" alt="{{ g.team2 }}" width="28" height="28"
                                      style="display:block; border-radius:999px; object-fit:cover;">
                                 {% else %}
                                 <div class="email-placeholder" style="width:28px; height:28px; border-radius:999px; background:#e5e7eb;"></div>
