@@ -1391,41 +1391,12 @@ def build_narrative(matchups, week, week_rows=None):
 # =============
 
 HTML_TMPL = Template("""<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="color-scheme" content="light dark">
-    <meta name="supported-color-schemes" content="light dark">
-    <style>
-      :root {
-        color-scheme: light dark;
-        supported-color-schemes: light dark;
-      }
-
-      @media (prefers-color-scheme: dark) {
-        .email-bg          { background-color: #0b1120 !important; }
-        .email-content     { background-color: #111827 !important; color: #e2e8f0 !important; }
-        .email-card        { background-color: #1e293b !important; }
-        .email-placeholder { background-color: #334155 !important; }
-        .email-border      { border-color: #475569 !important; }
-        .text-main         { color: #f1f5f9 !important; }
-        .text-secondary    { color: #cbd5e1 !important; }
-        .text-muted        { color: #a8b5c8 !important; }
-        .winner-card       { background-color: #052e25 !important; border-color: #34d399 !important; }
-        .winner-text       { color: #86efac !important; }
-        .upcoming-card     { background-color: #172554 !important; border-color: #60a5fa !important; }
-        .upcoming-text     { color: #bfdbfe !important; }
-        .score-pill        { background-color: #312e81 !important; color: #e0e7ff !important; }
-        .tie-text          { color: #c4b5fd !important; }
-      }
-    </style>
-  </head>
-  <body class="email-bg" style="margin:0; padding:0; background:#f5f7fb;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="email-bg" style="background:#f5f7fb; padding:24px 0;">
+<html>
+  <body style="margin:0; padding:0; background:#f5f7fb;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f5f7fb; padding:24px 0;">
       <tr>
         <td align="center">
-          <table role="presentation" width="640" cellspacing="0" cellpadding="0" border="0" class="email-content" style="width:640px; max-width:100%; background:#ffffff; border-radius:12px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06);">
+          <table role="presentation" width="640" cellspacing="0" cellpadding="0" border="0" style="width:640px; max-width:100%; background:#ffffff; border-radius:12px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.06);">
 
 <tr>
   <td bgcolor="#0f172a" style="background-color:#0f172a !important; color:#ffffff !important; padding:18px 28px; font-family:Arial, Helvetica, sans-serif;">
@@ -1451,8 +1422,8 @@ HTML_TMPL = Template("""<!doctype html>
 
             <tr>
               <td style="padding:20px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <div class="text-main" style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Weekly Recap</div>
-                <div class="text-secondary" style="font-size:14px; color:#334155; line-height:1.5;">
+                <div style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Weekly Recap</div>
+                <div style="font-size:14px; color:#334155; line-height:1.5;">
                   {{ narrative }}
                 </div>
               </td>
@@ -1460,29 +1431,29 @@ HTML_TMPL = Template("""<!doctype html>
 
             <tr>
               <td style="padding:12px 24px 6px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <div class="text-main" style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Matchups & Results</div>
+                <div style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Matchups & Results</div>
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-collapse:separate; border-spacing:0 10px;">
                   {% for m in matchups %}
                   <tr>
-                    <td class="email-card email-border" style="background:#f8fafc; border:1px solid #e5e7eb; border-radius:10px; padding:12px;">
+                    <td style="background:#f8fafc; border:1px solid #e5e7eb; border-radius:10px; padding:12px;">
                       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                         <tr>
-                          <td class="text-main" style="width:40%; font-size:14px; color:#0f172a; {% if m.winner=='away' %}font-weight:700{% endif %}">{{ m.away }}</td>
-                          <td class="text-secondary" style="width:20%; text-align:center; font-size:14px; color:#334155;">
-                            <span class="score-pill" style="display:inline-block; background:#eef2ff; color:#3730a3; border-radius:999px; padding:3px 10px; font-size:12px;">
+                          <td style="width:40%; font-size:14px; color:#0f172a; {% if m.winner=='away' %}font-weight:700{% endif %}">{{ m.away }}</td>
+                          <td style="width:20%; text-align:center; font-size:14px; color:#334155;">
+                            <span style="display:inline-block; background:#eef2ff; color:#3730a3; border-radius:999px; padding:3px 10px; font-size:12px;">
                               {{ m.away_pts }} — {{ m.home_pts }}
                             </span>
                           </td>
-                          <td class="text-main" style="width:40%; font-size:14px; color:#0f172a; text-align:right; {% if m.winner=='home' %}font-weight:700{% endif %}">{{ m.home }}</td>
+                          <td style="width:40%; font-size:14px; color:#0f172a; text-align:right; {% if m.winner=='home' %}font-weight:700{% endif %}">{{ m.home }}</td>
                         </tr>
                         <tr>
-                          <td colspan="3" class="text-muted" style="padding-top:6px; font-size:12px; color:#64748b; text-align:center;">
+                          <td colspan="3" style="padding-top:6px; font-size:12px; color:#64748b; text-align:center;">
                             {% if m.winner=='home' %}
-                              <strong class="winner-text" style="color:#065f46;">Winner: {{ m.home }}</strong> (margin {{ m.abs_margin }})
+                              <strong style="color:#065f46;">Winner: {{ m.home }}</strong> (margin {{ m.abs_margin }})
                             {% elif m.winner=='away' %}
-                              <strong class="winner-text" style="color:#065f46;">Winner: {{ m.away }}</strong> (margin {{ m.abs_margin }})
+                              <strong style="color:#065f46;">Winner: {{ m.away }}</strong> (margin {{ m.abs_margin }})
                             {% elif m.winner=='tie' %}
-                              <strong class="tie-text" style="color:#7c3aed;">Result: Tie</strong>
+                              <strong style="color:#7c3aed;">Result: Tie</strong>
                             {% else %}
                               <em>In progress</em>
                             {% endif %}
@@ -1494,7 +1465,7 @@ HTML_TMPL = Template("""<!doctype html>
                   {% endfor %}
                 </table>
                 {% if matchups|length == 0 %}
-                  <div class="text-muted" style="font-size:13px; color:#64748b; padding:6px 0 12px;">No matchups found for this week yet.</div>
+                  <div style="font-size:13px; color:#64748b; padding:6px 0 12px;">No matchups found for this week yet.</div>
                 {% endif %}
               </td>
             </tr>
@@ -1502,13 +1473,13 @@ HTML_TMPL = Template("""<!doctype html>
             {% if challenge %}
             <tr>
               <td style="padding:0 24px 8px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="winner-card" style="background:#ecfdf5; border:1px solid #10b981; border-radius:10px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#ecfdf5; border:1px solid #10b981; border-radius:10px;">
                   <tr>
                     <td style="padding:14px 16px;">
-                      <div class="winner-text" style="font-size:15px; font-weight:700; color:#065f46; margin-bottom:4px;">
+                      <div style="font-size:15px; font-weight:700; color:#065f46; margin-bottom:4px;">
                         🏅 Weekly Challenge Winner — {{ challenge.subtitle }}
                       </div>
-                      <div class="winner-text" style="font-size:14px; color:#065f46;">
+                      <div style="font-size:14px; color:#065f46;">
                         <strong>{{ challenge.winner }}</strong> <span style="opacity:.85;">({{ challenge.detail }})</span>
                       </div>
                     </td>
@@ -1521,7 +1492,7 @@ HTML_TMPL = Template("""<!doctype html>
             {% if standings and standings|length > 0 %}
             <tr>
               <td style="padding:4px 24px 12px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <div class="text-main" style="font-size:16px; font-weight:700; color:#0f172a; margin:14px 0 8px;">
+                <div style="font-size:16px; font-weight:700; color:#0f172a; margin:14px 0 8px;">
                   Standings
                 </div>
 
@@ -1530,15 +1501,15 @@ HTML_TMPL = Template("""<!doctype html>
                        cellpadding="0"
                        cellspacing="0"
                        border="0"
-                       class="email-border" style="border-collapse:collapse; border:1px solid #e5e7eb;">
+                       style="border-collapse:collapse; border:1px solid #e5e7eb;">
                   <thead>
-                    <tr class="email-card" style="background:#f1f5f9;">
+                    <tr style="background:#f1f5f9;">
                       <th align="left"
-                          class="text-secondary email-border" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">
+                          style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">
                         Team
                       </th>
                       <th align="center"
-                          class="text-secondary email-border" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">
+                          style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">
                         W-L-T
                       </th>
                     </tr>
@@ -1547,7 +1518,7 @@ HTML_TMPL = Template("""<!doctype html>
                   <tbody>
                     {% for r in standings %}
                     <tr>
-                      <td class="text-main email-border" style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">
+                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">
                         {% if r.logo %}
                         <img src="{{ r.logo }}"
                              alt=""
@@ -1560,7 +1531,7 @@ HTML_TMPL = Template("""<!doctype html>
                         </span>
                       </td>
 
-                      <td align="center" class="text-secondary email-border" style="padding:8px 10px; font-size:13px; color:#334155; border-bottom:1px solid #e5e7eb;">
+                      <td align="center" style="padding:8px 10px; font-size:13px; color:#334155; border-bottom:1px solid #e5e7eb;">
                         {{ r.wins }}-{{ r.losses }}{% if r.ties %}-{{ r.ties }}{% endif %}
                       </td>
                     </tr>
@@ -1574,30 +1545,30 @@ HTML_TMPL = Template("""<!doctype html>
             {% if power and power|length > 0 %}
             <tr>
               <td style="padding:4px 24px 20px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <div class="text-main" style="font-size:16px; font-weight:700; color:#0f172a; margin:14px 0 8px;">Power Rankings{% if (week|int) <= 2 %} (Provisional){% endif %}</div>
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-border" style="border-collapse:collapse; border:1px solid #e5e7eb;">
+                <div style="font-size:16px; font-weight:700; color:#0f172a; margin:14px 0 8px;">Power Rankings{% if (week|int) <= 2 %} (Provisional){% endif %}</div>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; border:1px solid #e5e7eb;">
                   <thead>
-                    <tr class="email-card" style="background:#f1f5f9;">
-                      <th align="left" class="text-secondary email-border" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">#</th>
-                      <th align="left" class="text-secondary email-border" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Team</th>
-                      <th align="center" class="text-secondary email-border" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Record</th>
-                      <th align="right" class="text-secondary email-border" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Massey</th>
+                    <tr style="background:#f1f5f9;">
+                      <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">#</th>
+                      <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Team</th>
+                      <th align="center" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Record</th>
+                      <th align="right" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Massey</th>
                     </tr>
                   </thead>
                   <tbody>
                     {% for r in power %}
                     <tr>
-                      <td class="text-main email-border" style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ r.rank }}</td>
-                      <td class="text-main email-border" style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">
+                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ r.rank }}</td>
+                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">
                         {{ r.name }}
                       </td>
-                      <td align="center" class="text-secondary email-border" style="padding:8px 10px; font-size:13px; color:#334155; border-bottom:1px solid #e5e7eb;">{{ r.record }}</td>
-                      <td align="right" class="text-secondary email-border" style="padding:8px 10px; font-size:13px; color:#334155; border-bottom:1px solid #e5e7eb;">{{ r.score }}</td>
+                      <td align="center" style="padding:8px 10px; font-size:13px; color:#334155; border-bottom:1px solid #e5e7eb;">{{ r.record }}</td>
+                      <td align="right" style="padding:8px 10px; font-size:13px; color:#334155; border-bottom:1px solid #e5e7eb;">{{ r.score }}</td>
                     </tr>
                     {% endfor %}
                   </tbody>
                 </table>
-                <div class="text-muted" style="font-size:11px; color:#94a3b8; margin-top:6px;">
+                <div style="font-size:11px; color:#94a3b8; margin-top:6px;">
                     Massey rating based on scoring margins and opponent strength through Week {{ week }}. Ratings are centered around zero; higher is better.
                 </div>
               </td>
@@ -1607,10 +1578,10 @@ HTML_TMPL = Template("""<!doctype html>
             {% if (week|int) >= 10 and playoff_bracket and playoff_bracket|length > 0 %}
             <tr>
               <td style="padding:16px 24px 8px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <div class="text-main" style="font-size:14px; font-weight:700; color:#111827; text-transform:uppercase; letter-spacing:.1em; margin-bottom:2px;">
+                <div style="font-size:14px; font-weight:700; color:#111827; text-transform:uppercase; letter-spacing:.1em; margin-bottom:2px;">
                   Winner's Bracket
                 </div>
-                <div class="text-muted" style="font-size:11px; color:#6b7280; text-transform:uppercase; letter-spacing:.12em; margin-bottom:10px;">
+                <div style="font-size:11px; color:#6b7280; text-transform:uppercase; letter-spacing:.12em; margin-bottom:10px;">
                   {% if playoff_bracket[0].result_tag == 'PROJ' %}
                     Projected | Round 1
                   {% else %}
@@ -1624,31 +1595,31 @@ HTML_TMPL = Template("""<!doctype html>
                     <tr>
                       <td>
                         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-                               class="email-content email-border" style="border-radius:10px; border:1px solid #e5e7eb; background:#ffffff;">
+                               style="border-radius:10px; border:1px solid #e5e7eb; background:#ffffff;">
                           <tr>
                             <td style="padding:8px 10px; width:36px; vertical-align:top;">
                               {% if g.team1_logo %}
                               <img src="{{ g.team1_logo }}" alt="{{ g.team1 }}" width="28" height="28"
                                    style="display:block; border-radius:999px; object-fit:cover;">
                               {% else %}
-                              <div class="email-placeholder" style="width:28px; height:28px; border-radius:999px; background:#e5e7eb;"></div>
+                              <div style="width:28px; height:28px; border-radius:999px; background:#e5e7eb;"></div>
                               {% endif %}
                             </td>
                             <td style="padding:8px 10px 4px 0; vertical-align:top;">
-                              <div class="text-main" style="font-size:13px; color:#111827; font-weight:600;">
+                              <div style="font-size:13px; color:#111827; font-weight:600;">
                                 {% if g.team1_seed %}#{{ g.team1_seed }} {% endif %}{{ g.team1 }}
                               </div>
                               {% if g.team1_record %}
-                              <div class="text-muted" style="font-size:11px; color:#6b7280; margin-top:2px;">
+                              <div style="font-size:11px; color:#6b7280; margin-top:2px;">
                                 ({{ g.team1_record }})
                               </div>
                               {% endif %}
                             </td>
                             <td style="padding:8px 10px 4px 10px; text-align:right; vertical-align:top; white-space:nowrap;">
                               {% if g.score and g.result_tag != 'PROJ' %}
-                                <div class="text-main" style="font-size:13px; font-weight:700; color:#111827;"></div>
+                                <div style="font-size:13px; font-weight:700; color:#111827;"></div>
                               {% elif g.status == 'BYE' %}
-                                <div class="text-muted" style="font-size:11px; color:#6b7280; font-weight:600;">BYE</div>
+                                <div style="font-size:11px; color:#6b7280; font-weight:600;">BYE</div>
                               {% endif %}
                             </td>
                           </tr>
@@ -1660,31 +1631,31 @@ HTML_TMPL = Template("""<!doctype html>
                                 <img src="{{ g.team2_logo }}" alt="{{ g.team2 }}" width="28" height="28"
                                      style="display:block; border-radius:999px; object-fit:cover;">
                                 {% else %}
-                                <div class="email-placeholder" style="width:28px; height:28px; border-radius:999px; background:#e5e7eb;"></div>
+                                <div style="width:28px; height:28px; border-radius:999px; background:#e5e7eb;"></div>
                                 {% endif %}
                               {% else %}
-                                <div class="email-placeholder" style="width:28px; height:28px; border-radius:999px; background:#f3f4f6;"></div>
+                                <div style="width:28px; height:28px; border-radius:999px; background:#f3f4f6;"></div>
                               {% endif %}
                             </td>
                             <td style="padding:0 10px 8px 0; vertical-align:middle;">
                               {% if g.team2 %}
-                              <div class="text-main" style="font-size:13px; color:#111827; font-weight:600;">
+                              <div style="font-size:13px; color:#111827; font-weight:600;">
                                 {% if g.team2_seed %}#{{ g.team2_seed }} {% endif %}{{ g.team2 }}
                               </div>
                               {% if g.team2_record %}
-                              <div class="text-muted" style="font-size:11px; color:#6b7280; margin-top:2px;">
+                              <div style="font-size:11px; color:#6b7280; margin-top:2px;">
                                 ({{ g.team2_record }})
                               </div>
                               {% endif %}
                               {% else %}
-                              <div class="text-muted" style="font-size:13px; color:#9ca3af; font-style:italic;">
+                              <div style="font-size:13px; color:#9ca3af; font-style:italic;">
                                 BYE
                               </div>
                               {% endif %}
                             </td>
                             <td style="padding:0 10px 8px 10px; text-align:right; vertical-align:middle; white-space:nowrap;">
                               {% if g.status and g.result_tag != 'PROJ' %}
-                                <div class="text-muted" style="font-size:11px; color:#6b7280;">{{ g.status }}</div>
+                                <div style="font-size:11px; color:#6b7280;">{{ g.status }}</div>
                               {% endif %}
                             </td>
                           </tr>
@@ -1695,7 +1666,7 @@ HTML_TMPL = Template("""<!doctype html>
                   </tbody>
                 </table>
 
-                <div class="text-muted" style="font-size:11px; color:#94a3b8; margin-top:6px;">
+                <div style="font-size:11px; color:#94a3b8; margin-top:6px;">
                   {% if playoff_bracket[0].result_tag == 'PROJ' %}
                     Projected based on current standings (not an official ESPN bracket).
                   {% else %}
@@ -1709,24 +1680,24 @@ HTML_TMPL = Template("""<!doctype html>
             {% if waiver and waiver|length > 0 %}
             <tr>
               <td style="padding:12px 24px 6px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <div class="text-main" style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Waiver Wire Order (Next Week)</div>
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-border" style="border-collapse:collapse; border:1px solid #e5e7eb;">
+                <div style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Waiver Wire Order (Next Week)</div>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; border:1px solid #e5e7eb;">
                   <thead>
-                    <tr class="email-card" style="background:#f1f5f9;">
-                      <th align="left" class="text-secondary email-border" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">#</th>
-                      <th align="left" class="text-secondary email-border" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Team</th>
+                    <tr style="background:#f1f5f9;">
+                      <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">#</th>
+                      <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Team</th>
                     </tr>
                   </thead>
                   <tbody>
                     {% for w in waiver %}
                     <tr>
-                      <td class="text-main email-border" style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ w.rank }}</td>
-                      <td class="text-main email-border" style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ w.name }}</td>
+                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ w.rank }}</td>
+                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ w.name }}</td>
                     </tr>
                     {% endfor %}
                   </tbody>
                 </table>
-                <div class="text-muted" style="font-size:11px; color:#94a3b8; margin-top:6px;">Inverse of Standings</div>
+                <div style="font-size:11px; color:#94a3b8; margin-top:6px;">Inverse of Standings</div>
               </td>
             </tr>
             {% endif %}
@@ -1734,13 +1705,13 @@ HTML_TMPL = Template("""<!doctype html>
             {% if next_challenge %}
             <tr>
               <td style="padding:0 24px 8px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" class="upcoming-card" style="background:#eff6ff; border:1px solid #3b82f6; border-radius:10px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#eff6ff; border:1px solid #3b82f6; border-radius:10px;">
                   <tr>
                     <td style="padding:14px 16px;">
-                      <div class="upcoming-text" style="font-size:15px; font-weight:700; color:#1e40af; margin-bottom:4px;">
+                      <div style="font-size:15px; font-weight:700; color:#1e40af; margin-bottom:4px;">
                         🔮 {{ next_challenge.label }}
                       </div>
-                      <div class="upcoming-text" style="font-size:14px; color:#1e3a8a;">
+                      <div style="font-size:14px; color:#1e3a8a;">
                         {{ next_challenge.subtitle }}
                       </div>
                     </td>
@@ -1753,23 +1724,23 @@ HTML_TMPL = Template("""<!doctype html>
             {% if weekly_challenges and weekly_challenges|length > 0 %}
             <tr>
               <td style="padding:12px 24px 6px 24px; font-family:Arial, Helvetica, sans-serif;">
-                <div class="text-main" style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Challenge Tracker</div>
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="email-border" style="border-collapse:collapse; border:1px solid #e5e7eb;">
+                <div style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:10px;">Challenge Tracker</div>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse; border:1px solid #e5e7eb;">
                   <thead>
-                    <tr class="email-card" style="background:#f1f5f9;">
-                      <th align="left" class="text-secondary email-border" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Week</th>
-                      <th align="left" class="text-secondary email-border" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Challenge</th>
-                      <th align="left" class="text-secondary email-border" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Result</th>
+                    <tr style="background:#f1f5f9;">
+                      <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Week</th>
+                      <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Challenge</th>
+                      <th align="left" style="padding:8px 10px; font-size:12px; color:#334155; border-bottom:1px solid #e5e7eb;">Result</th>
                     </tr>
                   </thead>
                   <tbody>
                     {% for row in weekly_challenges %}
                     <tr>
-                      <td class="text-main email-border" style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">W{{ row.week }}</td>
-                      <td class="text-main email-border" style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ (' ' ~ (row.title|title) ~ ' ')|replace(' Qb ', ' QB ')|replace(' Rb ', ' RB ')|replace(' Te ', ' TE ')|replace(' Wr ', ' WR ')|replace(' D/St ', ' D/ST ')|replace('(Flex Incl.)', '(FLEX incl.)')|trim }}</td>
-                      <td class="text-main email-border" style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">
+                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">W{{ row.week }}</td>
+                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">{{ (' ' ~ (row.title|title) ~ ' ')|replace(' Qb ', ' QB ')|replace(' Rb ', ' RB ')|replace(' Te ', ' TE ')|replace(' Wr ', ' WR ')|replace(' D/St ', ' D/ST ')|replace('(Flex Incl.)', '(FLEX incl.)')|trim }}</td>
+                      <td style="padding:8px 10px; font-size:13px; color:#0f172a; border-bottom:1px solid #e5e7eb;">
                         <strong>{{ row.winner }}</strong>
-                        {% if row.detail %}<div class="text-muted" style="font-size:12px; color:#64748b; margin-top:2px;">{{ row.detail }}</div>{% endif %}
+                        {% if row.detail %}<div style="font-size:12px; color:#64748b; margin-top:2px;">{{ row.detail }}</div>{% endif %}
                       </td>
                     </tr>
                     {% endfor %}
@@ -1780,7 +1751,7 @@ HTML_TMPL = Template("""<!doctype html>
             {% endif %}
 
             <tr>
-              <td class="text-muted" style="padding:18px 24px 26px 24px; font-family:Arial, Helvetica, sans-serif; color:#94a3b8; font-size:12px; text-align:center;">
+              <td style="padding:18px 24px 26px 24px; font-family:Arial, Helvetica, sans-serif; color:#94a3b8; font-size:12px; text-align:center;">
                 Sent from Geno's $600 Jaw League Headquarters By Commissioner Lally's Office • Week {{ week }}<br>
               </td>
             </tr>
@@ -1792,3 +1763,81 @@ HTML_TMPL = Template("""<!doctype html>
   </body>
 </html>
 """.strip())
+
+# =====
+# Main
+# =====
+
+def main():
+    today = datetime.date.today()
+    season = int(SEASON) if SEASON else today.year
+    week = int(WEEK) if WEEK else 1
+
+    payloads = espn_fetch_jsons(LEAGUE_ID, season, week)
+    scoreboard = payloads["scoreboard"]
+    teams = payloads["teams"]
+    boxscore = payloads["boxscore"]
+
+    matchups = summarize_matchups(scoreboard, teams, week)
+    standings = extract_standings(teams)
+    week_rows = build_week_stats_from_boxscore(boxscore, teams, week)
+
+    challenge = compute_week_challenge(
+        week,
+        matchups,
+        standings,
+        week_rows,
+    )
+    next_challenge = describe_upcoming_challenge(week)
+    
+    power = compute_power_rankings(
+        scoreboard,
+        teams,
+        standings,
+        week,
+    )
+
+    weekly_challenges = build_weekly_challenges(season, week)
+    waiver = compute_waiver_order(teams, standings)
+
+    # Playoff bracket: real if available, else projected preview
+    playoff_bracket: list[dict] = []
+    try:
+        playoff_bracket = build_real_playoff_bracket(season, teams, current_week=week)
+    except Exception as e:
+        print(f"[WARN] Playoff bracket fetch failed: {e}", file=sys.stderr)
+        playoff_bracket = []
+
+    if (not playoff_bracket) and standings and len(standings) >= 6:
+        playoff_bracket = build_playoff_preview_from_standings(standings, teams)
+
+    narrative = build_narrative(matchups, week, week_rows)
+
+    if not matchups:
+        print("[WARN] No matchups found for that week/season.", file=sys.stderr)
+
+    html = HTML_TMPL.render(
+        week=week,
+        matchups=matchups,
+        standings=standings,
+        narrative=narrative,
+        challenge=challenge,
+        next_challenge=next_challenge,
+        power=power,
+        weekly_challenges=weekly_challenges,
+        waiver=waiver,
+        playoff_bracket=playoff_bracket,
+        logo_url=LOGO_URL,
+        now=datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
+    )
+    subject = f"Geno's Weekly — Week {week}"
+
+    os.makedirs("out", exist_ok=True)
+    with open("out/body.html", "w", encoding="utf-8") as f:
+        f.write(html)
+    with open("out/subject.txt", "w", encoding="utf-8") as f:
+        f.write(subject)
+    print("[INFO] Wrote out/body.html and out/subject.txt")
+
+if __name__ == "__main__":
+    main()
