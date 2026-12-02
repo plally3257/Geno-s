@@ -1630,7 +1630,7 @@ HTML_TMPL = Template("""<!doctype html>
                           <tr>
                             <td style="padding:8px 10px; width:36px; vertical-align:top;">
                               {% if team1_logo %}
-                              src="{{ team1_logo }}" alt="{{ g.team1 }}" width="28" height="28"
+                              <img src="{{ team1_logo }}" alt="{{ g.team1 }}" width="28" height="28"
                                    style="display:block; border-radius:999px; object-fit:cover;">
                               {% else %}
                               <div class="email-placeholder" style="width:28px; height:28px; border-radius:999px; background:#e5e7eb;"></div>
